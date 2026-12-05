@@ -1,0 +1,4 @@
+# o365.cmd must keep CRLF line endings for cmd.exe
+o365.cmd -text
+*.ps1 text eol=crlf
+*.md text

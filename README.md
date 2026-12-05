@@ -1,1 +1,196 @@
-# oobe-o365
+# OOBE-O365
+
+An interactive Microsoft 365 Apps / Office installer that you start from the
+Windows 11 OOBE command prompt (**Shift+F10**). It runs on what ships with Windows
+(Windows PowerShell 5.1, .NET and Task Scheduler), so there is nothing to install first.
+
+```
+  OOBE-O365   Microsoft 365 Apps / Office installer                         v1.0.0
+  ────────────────────────────────────────────────────────────────────────────────
+  Device    Dell Inc. Latitude 7450  ·  DESKTOP-4KQ2M1  ·  16 GB RAM
+  Windows   Windows 11 Pro 25H2  (build 26200.7171, AMD64)
+  Disk      C: 412.80 GB free    Power  AC power (battery 81%)
+  Context   DESKTOP-4KQ2M1\defaultuser0  ->  setup runs as SYSTEM (via a temporary scheduled task)
+  Office    O365HomePremRetail  16.0.19328.20190 x64, Current Channel  (will be removed first)
+  Internet  Office CDN reachable
+
+  > Start installation [I]  about 2.70 GB download
+    ────────────────────────
+     Product          Microsoft 365 Apps for enterprise [P]  O365ProPlusRetail
+     Add-ons          None
+     Architecture     64-bit
+     Update channel   Current Channel
+     Languages        Match Windows (fallback en-us)
+     Apps             9 of 11  (without Publisher, Skype for Business)
+     Options          remove old Office, force-close apps, auto-updates
+     Run setup as     SYSTEM (via a temporary scheduled task)
+    ────────────────────────
+     Use a configuration XML instead (URL, USB or file)...
+     Preview the configuration XML [X]
+     Save the configuration XML to a file...
+     Uninstall all Office (Click-to-Run)...
+     Quit [Q]
+
+  Up/Down move   Enter select   I install   X preview XML   T retest network   Q quit
+```
+
+## Quick start
+
+1. At any OOBE screen, connect to the internet (Wi-Fi or cable), then press **Shift+F10**
+   (on some laptops **Shift+Fn+F10**).
+2. Type:
+
+   ```
+   powershell -ep bypass "irm https://raw.githubusercontent.com/gjhayes/oobe-o365/main/o365.ps1|iex"
+   ```
+
+3. Press **Enter** on *Start installation* to accept the defaults, or change any line first.
+4. When it says **SUCCESS**, close the window and carry on with OOBE.
+
+> **The repository must be reachable without signing in.** `gjhayes/oobe-o365` is
+> currently **private**, so the `raw.githubusercontent.com` link returns 404 from a
+> fresh PC. Either make the repo public, or host `o365.ps1` somewhere public (for
+> example a public gist, or your own web server or short link) and use that URL in
+> the command above. Until this branch is merged, replace `main` in the URL with the
+> branch name.
+
+### Shorter to type
+
+* **Two steps:** type `powershell`, press Enter, then
+  `irm https://raw.githubusercontent.com/gjhayes/oobe-o365/main/o365.ps1|iex`
+* **Short link:** point a short URL (your domain, GitHub Pages, a link shortener) at the
+  raw file. Then it's just `powershell "irm your.link/o365|iex"`.
+* **USB stick:** copy `o365.cmd` and `o365.ps1` to the root of a USB stick and type `D:\o365`
+  (use the stick's drive letter). `o365.cmd` runs the copy on the stick, or downloads the
+  latest one if `o365.ps1` is missing.
+
+## What it does
+
+| Step | Detail |
+| --- | --- |
+| Pre-flight | Shows device, Windows build and arch (x64 / Arm64), free disk, battery or AC power, current user, any existing Click-to-Run Office (e.g. OEM pre-installed Microsoft 365 in several languages), whether another Office setup is running, and whether the Office CDN is reachable. |
+| Configure | Arrow-key menus for product, add-ons (Visio / Project / Access Runtime), 32/64-bit, update channel, languages, which apps, and options. Each choice is checked against the product: LTSC is locked to its PerpetualVL channel, shared computer activation is only offered for subscriptions, a product key only for volume / retail, and Visio / Project get supported languages (en-gb maps to en-us, fr-ca to fr-fr, es-mx to es-es). |
+| Download ODT | Gets `setup.exe` from `https://officecdn.microsoft.com/pr/wsus/setup.exe` with a live progress bar. If that fails, it reads the Microsoft Download Center page and extracts the current `officedeploymenttool_*.exe` instead. |
+| Verify | Checks that `setup.exe` has a valid Authenticode signature from Microsoft Corporation before running it. |
+| Remove old Office | If Click-to-Run Office is already installed and *Remove existing Office first* is on, it runs a separate `<Remove All="TRUE"/>` pass first. The install XML also has `<RemoveMSI/>` for old MSI Office. |
+| Install as SYSTEM | Registers a temporary scheduled task (`OOBE-O365-Setup`, runs as SYSTEM, highest privileges, normal priority, allowed on battery, 6 h limit) that runs `setup.exe /configure install.xml`, then deletes the task. If Task Scheduler is unavailable it falls back to the current (admin) context. If the console already runs as SYSTEM, it runs setup directly. |
+| Live progress | Step checklist, progress bar, status, data downloaded and speed, disk space used, elapsed time and ETA, which account setup runs as, and the latest Click-to-Run log line. Press **L** for a live log panel and **C** to cancel. The PC is kept awake while it runs. |
+| Verify install | Reads `HKLM\SOFTWARE\Microsoft\Office\ClickToRun\Configuration` to confirm the products, version, platform and channel. |
+| Finish | Success or failure summary. On failure it shows the exit code, what it usually means, and recent log lines that mention errors. Then: back to the menu, restart now, view the log, or quit. It can also restart automatically. |
+
+### About the progress percentage
+
+Click-to-Run has no supported progress API (setup only returns an exit code), so the
+percentage is an **estimate**. It compares the data downloaded so far with the expected
+download size for your choices (about 2.7 GB for the full suite in one language, plus
+about 350 MB per extra language and about 400 MB per add-on), and shows a "finishing"
+phase once downloading stops. The figures shown with it are real measurements: data
+downloaded, speed, disk used, elapsed time, the Click-to-Run processes and the log.
+
+## Keys
+
+| Where | Keys |
+| --- | --- |
+| Any list | Up/Down, PgUp/PgDn, Home/End, Enter select, Esc back, letter shown in `[ ]` jumps straight to that item |
+| Tick lists (apps, languages, add-ons) | Space tick/untick, A all, N none, Enter done |
+| Main menu | I install, X preview XML, T retest network, Q quit |
+| While installing | L show/hide live log, C (or Ctrl+C) cancel |
+| Text boxes | Enter OK, Esc cancel, Ctrl+V or right-click paste |
+
+## Products
+
+The product ID must match your license, or Office will not activate. The mapping
+follows Microsoft's
+[product ID list](https://learn.microsoft.com/troubleshoot/microsoft-365-apps/office-suite-issues/product-ids-supported-office-deployment-click-to-run).
+
+| `-Product` | Installs | Typical license |
+| --- | --- | --- |
+| `M365Enterprise` (default) | `O365ProPlusRetail` | Microsoft 365 / Office 365 E3, E5 |
+| `M365EnterpriseNoTeams` | `O365ProPlusEEANoTeamsRetail` | Microsoft 365 Apps for enterprise plan, E3/E5 (no Teams) |
+| `M365Business` | `O365BusinessRetail` | Business Standard, Business Premium |
+| `M365BusinessNoTeams` | `O365BusinessEEANoTeamsRetail` | Microsoft 365 Apps for business plan, Business (no Teams) |
+| `M365Home` | `O365HomePremRetail` | Microsoft 365 Family / Personal |
+| `LTSC2024` | `ProPlus2024Volume` | Office LTSC Professional Plus 2024 (KMS / MAK) |
+| `LTSCStd2024` | `Standard2024Volume` | Office LTSC Standard 2024 |
+| `LTSC2021` | `ProPlus2021Volume` | Office LTSC Professional Plus 2021 |
+| `Pro2024` | `Professional2024Retail` | Office Professional 2024 (retail) |
+| `HomeBusiness2024` | `HomeBusiness2024Retail` | Office Home & Business 2024 |
+| `Home2024` | `Home2024Retail` | Office Home 2024 |
+
+Add-ons (`-AddOn Visio,Project,AccessRuntime`) use the matching product for each family:
+`VisioProRetail` / `ProjectProRetail` for subscriptions, `VisioPro2024Volume` /
+`ProjectPro2024Volume` for LTSC 2024, and so on.
+
+## Using your own configuration XML
+
+Choose *Use a configuration XML instead* to load a file from the
+[Office Customization Tool](https://config.office.com), either by URL or from a file.
+XML files in the root of any USB stick are listed for you. The file is used as it is,
+except that:
+
+* `<Logging>` is pointed at `C:\ProgramData\OOBE-O365\Logs`, so progress and errors can be shown;
+* `<Display Level="None" AcceptEULA="TRUE"/>` is added if the file has no `<Display>` element.
+
+Note that a `SourcePath` on a network share will not work from OOBE: the SYSTEM account
+has no network credentials there. A local or USB path works.
+
+## Parameters and unattended use
+
+Parameters pre-fill the menu. Add `-Unattended` to skip the menu and install straight away.
+
+```powershell
+# From the web, with parameters
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/gjhayes/oobe-o365/main/o365.ps1))) -Unattended -Product M365Business -Exclude Access,Publisher -Reboot
+
+# From a USB stick (cmd)
+D:\o365 -Unattended -Product LTSC2024 -Language de-de,en-us -ProductKey XXXXX-XXXXX-XXXXX-XXXXX-XXXXX
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| `-Product` | Product key from the table above |
+| `-Channel` | `Current`, `MonthlyEnterprise`, `SemiAnnual`, `CurrentPreview`, `SemiAnnualPreview`, `BetaChannel` (LTSC and retail products have a fixed channel) |
+| `-Arch` | `64` (default) or `32`; Arm64 PCs always get 64-bit |
+| `-Language` | First is the primary language. `MatchOS` (default) matches Windows, e.g. `MatchOS,en-us` or `de-de,fr-fr` |
+| `-Exclude` | `Word, Excel, PowerPoint, Outlook, OutlookForWindows, OneNote, Access, Teams, OneDrive, Publisher, Lync` |
+| `-AddOn` | `Visio`, `Project`, `AccessRuntime` |
+| `-ConfigXml` | URL or path of your own configuration XML |
+| `-Company` | Company name written into Office |
+| `-ProductKey` | MAK or retail key (non-subscription products), sets `AUTOACTIVATE=1` |
+| `-SharedComputer` | Shared computer activation (subscriptions) |
+| `-KeepExisting` | Don't remove an existing Office first |
+| `-Reboot` | Restart after a successful install (15-second countdown) |
+| `-NoSystem` | Run setup in the current context instead of as SYSTEM |
+| `-Ascii` | Plain ASCII bars and lines, for consoles without the box-drawing font |
+| `-WorkDir` | Working folder (default `C:\ProgramData\OOBE-O365`) |
+
+## Files and logs
+
+Everything is in `C:\ProgramData\OOBE-O365`:
+
+* `setup.exe`: the Office Deployment Tool
+* `install.xml` / `remove.xml`: the exact configurations that were run
+* `Logs\`: the ODT and Click-to-Run logs for the run, including copies of the
+  `%COMPUTERNAME%-*.log` files from `C:\Windows\Temp`
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| `Office CDN not reachable` | No internet yet. Connect on the OOBE network screen, then press **T** on the main menu to retest. Proxies that need sign-in won't work in OOBE. |
+| Exit code `17002` | Usually another Office install or update was running, an existing Office conflicts (turn on *Remove existing Office first*), or the product or language isn't on that channel. |
+| Exit code `17004` | The content couldn't be downloaded for that product, language or channel, or the CDN was blocked. |
+| Exit code `17006` | Office apps were open. Turn on *Force-close running Office apps*. |
+| Office installed but won't activate | The product ID doesn't match the license. Check the products table. |
+| Garbled bars or lines | The console font doesn't have the box-drawing characters. Run with `-Ascii`. |
+| Half-finished install after a cancel | Use *Uninstall all Office* from the main menu, then install again. |
+
+Whatever the error, the full logs are in `C:\ProgramData\OOBE-O365\Logs`, and **View the
+latest setup log** on the result screen shows them in place.
+
+## Requirements
+
+* Windows 10 or 11 (built for Windows 11 OOBE), x64 or Arm64
+* Internet access to `officecdn.microsoft.com` (and `raw.githubusercontent.com`, or wherever you host the script)
+* Administrator rights. The Shift+F10 prompt in OOBE already has them.
+* About 5-10 GB free disk space
