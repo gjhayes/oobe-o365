@@ -41,25 +41,22 @@ Windows 11 OOBE command prompt (**Shift+F10**). It runs on what ships with Windo
 2. Type:
 
    ```
-   powershell -ep bypass "irm https://raw.githubusercontent.com/gjhayes/oobe-o365/main/o365.ps1|iex"
+   powershell "irm gjhayes.github.io/oobe-o365|iex"
    ```
 
 3. Press **Enter** on *Start installation* to accept the defaults, or change any line first.
 4. When it says **SUCCESS**, close the window and carry on with OOBE.
 
-> **The repository must be reachable without signing in.** `gjhayes/oobe-o365` is
-> currently **private**, so the `raw.githubusercontent.com` link returns 404 from a
-> fresh PC. Either make the repo public, or host `o365.ps1` somewhere public (for
-> example a public gist, or your own web server or short link) and use that URL in
-> the command above. Until this branch is merged, replace `main` in the URL with the
-> branch name.
+Nothing is downloaded or installed until you choose *Start installation*.
 
-### Shorter to type
+### Other ways to start it
 
-* **Two steps:** type `powershell`, press Enter, then
-  `irm https://raw.githubusercontent.com/gjhayes/oobe-o365/main/o365.ps1|iex`
-* **Short link:** point a short URL (your domain, GitHub Pages, a link shortener) at the
-  raw file. Then it's just `powershell "irm your.link/o365|iex"`.
+* **Already in PowerShell:** `irm gjhayes.github.io/oobe-o365|iex`
+* **On a network you don't trust:** add `https://` so the first request is encrypted too:
+  `powershell "irm https://gjhayes.github.io/oobe-o365|iex"`. Without it, PowerShell
+  asks over plain HTTP first and GitHub redirects it to HTTPS.
+* **Straight from the repository** (doesn't depend on GitHub Pages):
+  `powershell "irm https://raw.githubusercontent.com/gjhayes/oobe-o365/main/o365.ps1|iex"`
 * **USB stick:** copy `o365.cmd` and `o365.ps1` to the root of a USB stick and type `D:\o365`
   (use the stick's drive letter). `o365.cmd` runs the copy on the stick, or downloads the
   latest one if `o365.ps1` is missing.
@@ -140,7 +137,7 @@ Parameters pre-fill the menu. Add `-Unattended` to skip the menu and install str
 
 ```powershell
 # From the web, with parameters
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/gjhayes/oobe-o365/main/o365.ps1))) -Unattended -Product M365Business -Exclude Access,Publisher -Reboot
+& ([scriptblock]::Create((irm gjhayes.github.io/oobe-o365))) -Unattended -Product M365Business -Exclude Access,Publisher -Reboot
 
 # From a USB stick (cmd)
 D:\o365 -Unattended -Product LTSC2024 -Language de-de,en-us -ProductKey XXXXX-XXXXX-XXXXX-XXXXX-XXXXX
@@ -188,9 +185,18 @@ Everything is in `C:\ProgramData\OOBE-O365`:
 Whatever the error, the full logs are in `C:\ProgramData\OOBE-O365\Logs`, and **View the
 latest setup log** on the result screen shows them in place.
 
+## How the short link works
+
+`gjhayes.github.io/oobe-o365` is a GitHub Pages site that
+`.github/workflows/pages.yml` rebuilds from `o365.ps1` on every push to `main`
+(`tools/build-site.sh`). Its `index.html` is the script with a few lines of HTML on
+top. Every HTML line starts with `#`, so PowerShell skips them as comments. A browser
+shows the start command and hides the script. Pages can take a few minutes to serve a
+new version after a push.
+
 ## Requirements
 
 * Windows 10 or 11 (built for Windows 11 OOBE), x64 or Arm64
-* Internet access to `officecdn.microsoft.com` (and `raw.githubusercontent.com`, or wherever you host the script)
+* Internet access to `officecdn.microsoft.com` and `gjhayes.github.io` (or `raw.githubusercontent.com`)
 * Administrator rights. The Shift+F10 prompt in OOBE already has them.
 * About 5-10 GB free disk space

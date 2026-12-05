@@ -2,12 +2,12 @@
 # ------------------------------------------------------------------------------
 # Start it from the OOBE command prompt (Shift+F10):
 #
-#   powershell -ep bypass "irm https://raw.githubusercontent.com/gjhayes/oobe-o365/main/o365.ps1|iex"
+#   powershell "irm gjhayes.github.io/oobe-o365|iex"
 #
 # or from a USB stick that holds o365.cmd + o365.ps1:   D:\o365
 #
 # Pass parameters when running it straight from the web:
-#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/gjhayes/oobe-o365/main/o365.ps1))) -Unattended
+#   & ([scriptblock]::Create((irm gjhayes.github.io/oobe-o365))) -Unattended
 #
 # Only uses what ships with Windows 11: Windows PowerShell 5.1, .NET Framework and
 # Task Scheduler. It downloads the Office Deployment Tool (ODT) from Microsoft, builds a
@@ -51,6 +51,10 @@ param(
     # Working folder for setup.exe, XML files and logs
     [string]$WorkDir = (Join-Path $env:ProgramData 'OOBE-O365')
 )
+
+# "irm | iex" is not blocked by the default Restricted policy, but anything that
+# loads later (script modules, format files) would be. Relax it for this process only.
+try { Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process -Force -ErrorAction Stop } catch { }
 
 # ============================================================================
 #  Constants and catalogs
