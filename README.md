@@ -38,25 +38,29 @@ Windows 11 OOBE command prompt (**Shift+F10**). It runs on what ships with Windo
 
 1. At any OOBE screen, connect to the internet (Wi-Fi or cable), then press **Shift+F10**
    (on some laptops **Shift+Fn+F10**).
-2. Type:
+2. Type `powershell` and press **Enter**.
+3. In PowerShell, type:
 
    ```
-   powershell "irm gjhayes.github.io/oobe-o365|iex"
+   irm gjhayes.github.io/oobe-o365|iex
    ```
 
-3. Press **Enter** on *Start installation* to accept the defaults, or change any line first.
-4. When it says **SUCCESS**, close the window and carry on with OOBE.
+4. Press **Enter** on *Start installation* to accept the defaults, or change any line first.
+5. When it says **SUCCESS**, close the window and carry on with OOBE.
 
 Nothing is downloaded or installed until you choose *Start installation*.
 
+> **Why two steps?** Microsoft Defender blocks the one-line form
+> `powershell "irm ...|iex"` typed at a cmd prompt, and cmd only says
+> **Access is denied.** Typed inside PowerShell, the same command isn't blocked.
+
 ### Other ways to start it
 
-* **Already in PowerShell:** `irm gjhayes.github.io/oobe-o365|iex`
 * **On a network you don't trust:** add `https://` so the first request is encrypted too:
-  `powershell "irm https://gjhayes.github.io/oobe-o365|iex"`. Without it, PowerShell
-  asks over plain HTTP first and GitHub redirects it to HTTPS.
+  `irm https://gjhayes.github.io/oobe-o365|iex`. Without it, PowerShell asks over plain
+  HTTP first and GitHub redirects it to HTTPS.
 * **Straight from the repository** (doesn't depend on GitHub Pages):
-  `powershell "irm https://raw.githubusercontent.com/gjhayes/oobe-o365/main/o365.ps1|iex"`
+  `irm https://raw.githubusercontent.com/gjhayes/oobe-o365/main/o365.ps1|iex`
 * **USB stick:** copy `o365.cmd` and `o365.ps1` to the root of a USB stick and type `D:\o365`
   (use the stick's drive letter). `o365.cmd` runs the copy on the stick, or downloads the
   latest one if `o365.ps1` is missing.
@@ -174,6 +178,7 @@ Everything is in `C:\ProgramData\OOBE-O365`:
 
 | Symptom | What to check |
 | --- | --- |
+| `Access is denied.` straight after typing the command | You typed the one-line `powershell "irm ...\|iex"` at the cmd prompt, and Microsoft Defender blocked it. Type `powershell`, press Enter, then `irm gjhayes.github.io/oobe-o365\|iex`. |
 | `Office CDN not reachable` | No internet yet. Connect on the OOBE network screen, then press **T** on the main menu to retest. Proxies that need sign-in won't work in OOBE. |
 | Exit code `17002` | Usually another Office install or update was running, an existing Office conflicts (turn on *Remove existing Office first*), or the product or language isn't on that channel. |
 | Exit code `17004` | The content couldn't be downloaded for that product, language or channel, or the CDN was blocked. |

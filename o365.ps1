@@ -1,8 +1,10 @@
 # OOBE-O365 - interactive Microsoft 365 Apps / Office installer for Windows OOBE
 # ------------------------------------------------------------------------------
-# Start it from the OOBE command prompt (Shift+F10):
+# Start it from the OOBE command prompt (Shift+F10): type "powershell", press Enter, then
 #
-#   powershell "irm gjhayes.github.io/oobe-o365|iex"
+#   irm gjhayes.github.io/oobe-o365|iex
+#
+# (Microsoft Defender blocks the one-line form powershell "irm ...|iex" typed in cmd.)
 #
 # or from a USB stick that holds o365.cmd + o365.ps1:   D:\o365
 #
