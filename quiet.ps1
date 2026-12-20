@@ -1,7 +1,7 @@
-# OOBE-Adobe Quiet - turns off Adobe's ads, offers and pop-ups; the apps keep working
+# OOBE-Quiet - turns off the ads, tips and pop-ups in Windows and Adobe's apps
 # ------------------------------------------------------------------------------
-# In PowerShell (best: right-click Start > Terminal (Admin) on the finished PC, after the
-# Adobe apps are installed; it also works in Windows setup after Shift+F10 and "powershell"):
+# In PowerShell (best: right-click Start > Terminal (Admin) on the finished PC; it also
+# works in Windows setup after Shift+F10 and "powershell"):
 #
 #   irm gjhayes.github.io/oobe-o365/quiet|iex
 #
@@ -9,24 +9,34 @@
 #  typed in cmd.)
 #
 # Each part is a tick box in the menu, and nothing changes until you apply:
-#   Startup        Creative Cloud does not start with Windows (the Task Manager switch)
-#   Notifications  Windows pop-up notifications from Adobe apps are off
-#   Acrobat        Adobe's own administrator policies for Acrobat and Reader: no upgrade and
-#                  trial offers, in-app messages, tours, What's New or AI Assistant
-#   Explorer       the "Creative Cloud Files" entry in File Explorer is hidden
-#   Recheck        a task applies the ticks again at every sign-in, for apps added later
+#   Windows
+#     Tips          no tips, suggestions, promoted apps or "finish setting up" screens
+#     Alerts        no pop-ups from Tips, Xbox, News or Feedback Hub; Windows Security
+#                   only shows what needs action
+#     Taskbar       no Widgets (weather and news) or Task View buttons
+#     Search        Start menu search finds what is on this PC, not Bing web pages
+#     Edge          no news feed on new tabs, shopping, Rewards or "make Edge default"
+#     Sites         websites cannot send notifications (Edge, Chrome, Firefox)
+#   Adobe
+#     AdobeStartup  Creative Cloud does not start with Windows (the Task Manager switch)
+#     AdobeAlerts   Windows pop-up notifications from Adobe apps are off
+#     Acrobat       Adobe's own administrator policies for Acrobat and Reader: no upgrade
+#                   and trial offers, in-app messages, tours, What's New or AI Assistant
+#     AdobeFiles    the "Creative Cloud Files" entry in File Explorer is hidden
+#   Recheck         a task applies the ticks again at every sign-in
 # As an administrator it covers every account on the PC and accounts made later.
-# Updates, sign-in, licensing and Adobe Genuine Service are left alone on purpose.
-# Run it again to change the ticks; "Undo everything" puts it all back.
+# Updates, Windows Security's protection, sign-in and licensing are left alone on purpose.
+# Run it again to change the ticks; "Undo everything" puts back what it changed.
 #
 # Parameters work as with o365.ps1, for example:
 #   & ([scriptblock]::Create((irm gjhayes.github.io/oobe-o365/quiet))) -Unattended
+#   & ([scriptblock]::Create((irm gjhayes.github.io/oobe-o365/quiet))) -Skip Adobe,Sites -Unattended
 #   & ([scriptblock]::Create((irm gjhayes.github.io/oobe-o365/quiet))) -Undo -Unattended
 #
 # This file is intentionally pure ASCII (see o365.ps1).
 
 param(
-    # Parts to leave out: Startup, Notifications, Acrobat, Explorer, Recheck
+    # Parts to leave out (names above), or a whole group: Windows, Adobe
     [string[]]$Skip,
     # Put back everything this changed
     [switch]$Undo,
@@ -42,7 +52,7 @@ param(
 # loads later (script modules, format files) would be. Relax it for this process only.
 try { Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process -Force -ErrorAction Stop } catch { }
 
-# Set when this runs from a file (USB stick, .cmd launcher, the sign-in task); empty after irm | iex.
+# Set when this runs from a file (USB stick, the sign-in task); empty after irm | iex.
 $script:SelfPath = $PSCommandPath
 
 # ============================================================================
@@ -50,26 +60,113 @@ $script:SelfPath = $PSCommandPath
 # ============================================================================
 
 $script:QQ = @{
-    Version   = '1.0.0'
-    RawUrl    = 'https://gjhayes.github.io/oobe-o365/adobe-quiet.ps1'
-    TaskName  = 'OOBE-Adobe Quiet'
+    Version     = '2.0.0'
+    RawUrl      = 'https://gjhayes.github.io/oobe-o365/quiet.ps1'
+    TaskName    = 'OOBE-Quiet'
     # Where this keeps track of what it changed: HKLM and each account's HKCU.
-    StateKey  = 'Software\OOBE-Adobe\Quiet'
-    Approved  = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved'
-    Toasts    = 'Software\Microsoft\Windows\CurrentVersion\Notifications\Settings'
-    NameSpace = 'Software\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace'
+    StateKey    = 'Software\OOBE-Quiet'
+    # Version 1 (OOBE-Adobe Quiet) used these.
+    OldStateKey = 'Software\OOBE-Adobe\Quiet'
+    OldTaskName = 'OOBE-Adobe Quiet'
+    Approved    = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved'
+    Toasts      = 'Software\Microsoft\Windows\CurrentVersion\Notifications\Settings'
+    NameSpace   = 'Software\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace'
     # The startup entry of the Creative Cloud desktop app (HKLM ...\WOW6432Node\...\Run).
-    CcRunName = 'Adobe Creative Cloud'
+    CcRunName   = 'Adobe Creative Cloud'
+    # Microsoft Store apps whose notifications are only offers and nudges: Tips, Feedback
+    # Hub, Xbox, Game Bar and Microsoft News.
+    NagApps     = '^Microsoft\.(Getstarted|WindowsFeedbackHub|GamingApp|XboxApp|XboxGamingOverlay|BingNews)$'
 }
 
-# Machine = needs an administrator.
+# Machine = needs an administrator. Step = its line on the progress screen.
 $script:PartDefs = @(
-    @{ Key = 'Startup';       Machine = $false; Name = 'Creative Cloud stays closed at sign-in';        Hint = 'no tray icon or pop-ups when Windows starts; Adobe apps still open it when they need it' }
-    @{ Key = 'Notifications'; Machine = $false; Name = 'No Adobe pop-up notifications';                 Hint = 'the Windows notifications from Creative Cloud, Acrobat and Lightroom' }
-    @{ Key = 'Acrobat';       Machine = $true;  Name = 'Acrobat and Reader without the sales pitch';    Hint = 'no upgrade or trial offers, in-app messages, tours, What''s New or AI Assistant' }
-    @{ Key = 'Explorer';      Machine = $false; Name = 'Hide "Creative Cloud Files" in File Explorer';  Hint = 'only the entry in the left-hand list; the files stay where they are' }
-    @{ Key = 'Recheck';       Machine = $true;  Name = 'Keep it that way: check again at every sign-in'; Hint = 'covers Adobe apps installed later; runs silently' }
+    @{ Key = 'Tips';         Group = 'Windows'; Machine = $false; Step = 'Windows tips and ads';       Name = 'No Windows tips, ads or "finish setting up" screens'; Hint = 'Start, lock screen, Settings, after updates' }
+    @{ Key = 'Alerts';       Group = 'Windows'; Machine = $false; Step = 'Windows notifications';      Name = 'Fewer Windows notifications';                         Hint = 'no Tips, Xbox or News pop-ups; Windows Security only when it matters' }
+    @{ Key = 'Taskbar';      Group = 'Windows'; Machine = $false; Step = 'Taskbar';                    Name = 'Simpler taskbar: no Widgets or Task View buttons';    Hint = 'Widgets is the weather and news panel' }
+    @{ Key = 'Search';       Group = 'Windows'; Machine = $false; Step = 'Start menu search';          Name = 'Start menu search finds only what is on this PC';     Hint = 'no Bing web pages or search highlights' }
+    @{ Key = 'Edge';         Group = 'Windows'; Machine = $true;  Step = 'Microsoft Edge';             Name = 'Edge without the news feed, shopping and offers';     Hint = 'Edge then says "Managed by your organization"' }
+    @{ Key = 'Sites';        Group = 'Windows'; Machine = $true;  Step = 'Website notifications';      Name = 'Websites cannot send notifications';                  Hint = 'stops scam "virus found" pop-ups; Edge, Chrome, Firefox' }
+    @{ Key = 'AdobeStartup'; Group = 'Adobe';   Machine = $false; Step = 'Creative Cloud at startup';  Name = 'Creative Cloud stays closed at sign-in';              Hint = 'no tray icon or pop-ups; Adobe apps still open it when they need it' }
+    @{ Key = 'AdobeAlerts';  Group = 'Adobe';   Machine = $false; Step = 'Adobe pop-up notifications'; Name = 'No Adobe pop-up notifications';                       Hint = 'from Creative Cloud, Acrobat and Lightroom' }
+    @{ Key = 'Acrobat';      Group = 'Adobe';   Machine = $true;  Step = 'Acrobat and Reader';         Name = 'Acrobat and Reader without the sales pitch';          Hint = 'no upgrade or trial offers, tours, What''s New or AI Assistant' }
+    @{ Key = 'AdobeFiles';   Group = 'Adobe';   Machine = $false; Step = 'Creative Cloud Files';       Name = 'Hide "Creative Cloud Files" in File Explorer';        Hint = 'only the entry in the left-hand list; the files stay' }
+    @{ Key = 'Recheck';      Group = 'Both';    Machine = $true;  Step = 'Check at every sign-in';     Name = 'Keep it that way: check again at every sign-in';      Hint = 'for apps added later and updates that switch things back' }
 )
+# Windows parts with settings in each account, and with settings for the whole PC.
+$script:UserWinParts = @('Tips', 'Alerts', 'Taskbar', 'Search')
+$script:MachineWinParts = @('Alerts', 'Taskbar', 'Edge', 'Sites')
+
+# Windows settings: the switches in Settings, or the Group Policy for them, as registry
+# values (all DWORD). Scope U = each account's own settings, M = the whole PC.
+# Try = Windows may refuse scripts this one (it guards a few taskbar switches); it is
+# then left as it is, without an error.
+$script:Tweaks = & {
+    $cdm = 'Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
+    $adv = 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+    $cv = 'Software\Microsoft\Windows\CurrentVersion'
+    $edge = 'SOFTWARE\Policies\Microsoft\Edge'
+    @(
+        # Settings > System > Notifications > Additional settings
+        @{ Part = 'Tips'; Scope = 'U'; Path = $cdm; Name = 'SubscribedContent-338389Enabled'; Value = 0 }  # tips and suggestions
+        @{ Part = 'Tips'; Scope = 'U'; Path = $cdm; Name = 'SubscribedContent-310093Enabled'; Value = 0 }  # welcome screen after updates
+        @{ Part = 'Tips'; Scope = 'U'; Path = ($cv + '\UserProfileEngagement'); Name = 'ScoobeSystemSettingEnabled'; Value = 0 }  # "finish setting up your device"
+        # Suggestions in Settings and Start, tips on the lock screen, promoted apps
+        @{ Part = 'Tips'; Scope = 'U'; Path = $cdm; Name = 'SubscribedContent-338393Enabled'; Value = 0 }
+        @{ Part = 'Tips'; Scope = 'U'; Path = $cdm; Name = 'SubscribedContent-353694Enabled'; Value = 0 }
+        @{ Part = 'Tips'; Scope = 'U'; Path = $cdm; Name = 'SubscribedContent-353696Enabled'; Value = 0 }
+        @{ Part = 'Tips'; Scope = 'U'; Path = $cdm; Name = 'SubscribedContent-338388Enabled'; Value = 0 }
+        @{ Part = 'Tips'; Scope = 'U'; Path = $cdm; Name = 'SystemPaneSuggestionsEnabled'; Value = 0 }
+        @{ Part = 'Tips'; Scope = 'U'; Path = $cdm; Name = 'SoftLandingEnabled'; Value = 0 }
+        @{ Part = 'Tips'; Scope = 'U'; Path = $cdm; Name = 'SubscribedContent-338387Enabled'; Value = 0 }
+        @{ Part = 'Tips'; Scope = 'U'; Path = $cdm; Name = 'RotatingLockScreenOverlayEnabled'; Value = 0 }
+        @{ Part = 'Tips'; Scope = 'U'; Path = $cdm; Name = 'SilentInstalledAppsEnabled'; Value = 0 }
+        @{ Part = 'Tips'; Scope = 'U'; Path = $cdm; Name = 'PreInstalledAppsEnabled'; Value = 0 }
+        @{ Part = 'Tips'; Scope = 'U'; Path = $cdm; Name = 'OemPreInstalledAppsEnabled'; Value = 0 }
+        # Start: recommendations for tips and new apps, account notifications
+        @{ Part = 'Tips'; Scope = 'U'; Path = $adv; Name = 'Start_IrisRecommendations'; Value = 0 }
+        @{ Part = 'Tips'; Scope = 'U'; Path = $adv; Name = 'Start_AccountNotifications'; Value = 0 }
+        # File Explorer: OneDrive and Microsoft 365 offers; Settings home: account offers
+        @{ Part = 'Tips'; Scope = 'U'; Path = $adv; Name = 'ShowSyncProviderNotifications'; Value = 0 }
+        @{ Part = 'Tips'; Scope = 'U'; Path = ($cv + '\SystemSettings\AccountNotifications'); Name = 'EnableAccountNotifications'; Value = 0 }
+        # Privacy > General: personalised ads and tailored experiences
+        @{ Part = 'Tips'; Scope = 'U'; Path = ($cv + '\AdvertisingInfo'); Name = 'Enabled'; Value = 0 }
+        @{ Part = 'Tips'; Scope = 'U'; Path = ($cv + '\Privacy'); Name = 'TailoredExperiencesWithDiagnosticDataEnabled'; Value = 0 }
+
+        # Windows Security: only notifications that need action (policy)
+        @{ Part = 'Alerts'; Scope = 'M'; Path = 'SOFTWARE\Policies\Microsoft\Windows Defender Security Center\Notifications'; Name = 'DisableEnhancedNotifications'; Value = 1 }
+        # No "suggested actions" pop-up after copying a date or a phone number
+        @{ Part = 'Alerts'; Scope = 'U'; Path = ($cv + '\SmartActionPlatform\SmartClipboard'); Name = 'Disabled'; Value = 1 }
+
+        # Widgets (Windows 11) and news and interests (Windows 10): policies
+        @{ Part = 'Taskbar'; Scope = 'M'; Path = 'SOFTWARE\Policies\Microsoft\Dsh'; Name = 'AllowNewsAndInterests'; Value = 0 }
+        @{ Part = 'Taskbar'; Scope = 'M'; Path = 'SOFTWARE\Policies\Microsoft\Windows\Windows Feeds'; Name = 'EnableFeeds'; Value = 0 }
+        @{ Part = 'Taskbar'; Scope = 'U'; Path = $adv; Name = 'ShowTaskViewButton'; Value = 0 }
+        @{ Part = 'Taskbar'; Scope = 'U'; Path = $adv; Name = 'TaskbarDa'; Value = 0; Try = $true }
+
+        # Start menu search: no web results (policy), no search highlights, no Bing (Windows 10).
+        # Accounts can only read their own policies, so without an administrator it is refused.
+        @{ Part = 'Search'; Scope = 'U'; Path = 'Software\Policies\Microsoft\Windows\Explorer'; Name = 'DisableSearchBoxSuggestions'; Value = 1; Try = $true }
+        @{ Part = 'Search'; Scope = 'U'; Path = ($cv + '\SearchSettings'); Name = 'IsDynamicSearchBoxEnabled'; Value = 0 }
+        @{ Part = 'Search'; Scope = 'U'; Path = ($cv + '\Search'); Name = 'BingSearchEnabled'; Value = 0 }
+
+        # Microsoft Edge policies (learn.microsoft.com/deployedge/microsoft-edge-policies)
+        @{ Part = 'Edge'; Scope = 'M'; Path = $edge; Name = 'NewTabPageContentEnabled'; Value = 0 }               # no news on new tabs
+        @{ Part = 'Edge'; Scope = 'M'; Path = $edge; Name = 'HideFirstRunExperience'; Value = 1 }                 # no welcome tour
+        @{ Part = 'Edge'; Scope = 'M'; Path = $edge; Name = 'ShowRecommendationsEnabled'; Value = 0 }             # no feature tips
+        @{ Part = 'Edge'; Scope = 'M'; Path = $edge; Name = 'PromotionalTabsEnabled'; Value = 0 }                 # no full-page offers
+        @{ Part = 'Edge'; Scope = 'M'; Path = $edge; Name = 'DefaultBrowserSettingsCampaignEnabled'; Value = 0 }  # no "make Edge and Bing default"
+        @{ Part = 'Edge'; Scope = 'M'; Path = $edge; Name = 'ShowPDFDefaultRecommendationsEnabled'; Value = 0 }   # no "open PDFs in Edge"
+        @{ Part = 'Edge'; Scope = 'M'; Path = $edge; Name = 'EdgeShoppingAssistantEnabled'; Value = 0 }           # no coupons or price offers
+        @{ Part = 'Edge'; Scope = 'M'; Path = $edge; Name = 'ShowMicrosoftRewards'; Value = 0 }                   # no Rewards
+        @{ Part = 'Edge'; Scope = 'M'; Path = $edge; Name = 'HubsSidebarEnabled'; Value = 0 }                     # no sidebar
+        @{ Part = 'Edge'; Scope = 'M'; Path = $edge; Name = 'ShowAcrobatSubscriptionButton'; Value = 0 }          # no Acrobat offer on PDFs
+
+        # Website notifications: Edge and Chrome block them all, Firefox blocks new requests
+        @{ Part = 'Sites'; Scope = 'M'; Path = $edge; Name = 'DefaultNotificationsSetting'; Value = 2 }
+        @{ Part = 'Sites'; Scope = 'M'; Path = 'SOFTWARE\Policies\Google\Chrome'; Name = 'DefaultNotificationsSetting'; Value = 2 }
+        @{ Part = 'Sites'; Scope = 'M'; Path = 'SOFTWARE\Policies\Mozilla\Firefox\Permissions\Notifications'; Name = 'BlockNewRequests'; Value = 1 }
+    )
+}
 
 # Acrobat and Acrobat Reader policies (HKLM ...\Policies\Adobe\<product>\DC\FeatureLockDown),
 # from Adobe's Enterprise Toolkit registry reference. Updates and sign-in are not touched.
@@ -130,7 +227,7 @@ function Initialize-Console {
     $script:FH = 30
     try {
         $script:OldTitle = $Host.UI.RawUI.WindowTitle
-        $Host.UI.RawUI.WindowTitle = 'OOBE-Adobe Quiet - Adobe without the ads and pop-ups'
+        $Host.UI.RawUI.WindowTitle = 'OOBE-Quiet - Windows and Adobe without the ads and nags'
     } catch { }
 }
 
@@ -191,8 +288,8 @@ function Complete-Frame {
 function Reset-Frame { $script:FrameId = $null }
 
 function Show-Banner {
-    Seg '  OOBE-Adobe Quiet' Cyan
-    Seg '   Adobe without the ads and pop-ups' White
+    Seg '  OOBE-Quiet' Cyan
+    Seg '   Windows and Adobe without the ads and nags' White
     $v = 'v' + $script:QQ.Version + '  '
     $gap = $script:FW - $script:Col - $v.Length
     if ($gap -gt 0) { Seg (' ' * $gap) }
@@ -541,21 +638,147 @@ function Write-StateList($Root, [string]$Name, $List) {
     } finally { Close-Key $k }
 }
 
-# Delete the state key when nothing is left in it (and its parent when that is empty too).
+function Test-EmptyKey($Root, [string]$Path) {
+    $k = $null
+    try {
+        $k = $Root.OpenSubKey($Path)
+        return ($null -ne $k -and $k.SubKeyCount -eq 0 -and $k.ValueCount -eq 0)
+    } catch {
+        return $false
+    } finally { Close-Key $k }
+}
+
+# Delete the state key when nothing is left in it.
 function Remove-EmptyState($Root) {
-    foreach ($path in @($script:QQ.StateKey, 'Software\OOBE-Adobe')) {
-        $k = $null
-        $empty = $false
-        try {
-            $k = $Root.OpenSubKey($path)
-            $empty = ($null -ne $k -and $k.SubKeyCount -eq 0 -and $k.ValueCount -eq 0)
-        } catch { } finally { Close-Key $k }
-        if ($empty) { try { $Root.DeleteSubKey($path, $false) } catch { } }
+    if (Test-EmptyKey $Root $script:QQ.StateKey) { try { $Root.DeleteSubKey($script:QQ.StateKey, $false) } catch { } }
+}
+
+# Version 1 (OOBE-Adobe Quiet) kept its notes under Software\OOBE-Adobe\Quiet, with other
+# names for the Adobe parts. Move them, so undo still puts back what it changed.
+function Move-OldState($Root) {
+    $old = $null
+    $new = $null
+    $map = @{ Startup = 'AdobeStartup'; Notifications = 'AdobeAlerts'; Explorer = 'AdobeFiles' }
+    try {
+        $old = $Root.OpenSubKey($script:QQ.OldStateKey)
+        if ($null -eq $old) { return }
+        $new = $Root.CreateSubKey($script:QQ.StateKey)
+        foreach ($n in $old.GetValueNames()) {
+            $v = $old.GetValue($n)
+            $kind = $old.GetValueKind($n)
+            if ($n -eq 'Parts') {
+                $parts = @()
+                foreach ($x in @($v)) { if ($map.ContainsKey([string]$x)) { $parts += $map[[string]$x] } else { $parts += [string]$x } }
+                $v = [string[]]$parts
+            }
+            $to = $n
+            if ($map.ContainsKey($n)) { $to = $map[$n] }
+            if ($null -eq $new.GetValue($to)) { $new.SetValue($to, $v, $kind) }
+        }
+    } catch {
+        return
+    } finally {
+        Close-Key $old
+        Close-Key $new
+    }
+    try { $Root.DeleteSubKeyTree($script:QQ.OldStateKey, $false) } catch { }
+    if (Test-EmptyKey $Root 'Software\OOBE-Adobe') { try { $Root.DeleteSubKey('Software\OOBE-Adobe', $false) } catch { } }
+}
+
+# After undo: delete a policy key that is now empty, and its parents up to ...\Policies.
+function Remove-EmptyKeys($Root, [string]$Path) {
+    $i = $Path.IndexOf('\Policies\', [StringComparison]::OrdinalIgnoreCase)
+    if ($i -lt 0) { return }
+    $stop = $i + 9
+    $p = $Path
+    while ($p.Length -gt $stop -and (Test-EmptyKey $Root $p)) {
+        try { $Root.DeleteSubKey($p, $false) } catch { return }
+        $p = $p.Substring(0, $p.LastIndexOf('\'))
     }
 }
 
 # ============================================================================
-#  Part 1: Creative Cloud at startup
+#  Windows parts
+#  Each value is set as Settings or Group Policy would set it. What a value was before is
+#  kept in a list (path|name|old value, empty when there was none), so unticking puts
+#  back exactly that, and leaves alone what was already as wanted.
+# ============================================================================
+
+function Get-Tweaks([string]$Part, [string]$Scope) {
+    $out = @()
+    foreach ($t in $script:Tweaks) { if ($t.Part -eq $Part -and $t.Scope -eq $Scope) { $out += $t } }
+    return , $out
+}
+
+# Notifications off for these apps (Settings > System > Notifications), plus Windows'
+# own "Suggested" notifications.
+function New-ToastTweaks([string[]]$AppIds) {
+    $out = @()
+    foreach ($id in (@('Windows.SystemToast.Suggested') + @($AppIds))) {
+        if ($id -and -not $id.Contains('\')) { $out += @{ Path = ($script:QQ.Toasts + '\' + $id); Name = 'Enabled'; Value = 0 } }
+    }
+    return , $out
+}
+
+# Returns Count (values as wanted), Back (values put back), Refused (Try values Windows
+# would not let change) and Failed (the first error).
+function Set-TweaksQuiet($Root, [string]$List, [object[]]$Tweaks, [bool]$On) {
+    $res = @{ Count = 0; Back = 0; Refused = 0; Failed = '' }
+    $state = Read-StateList $Root $List
+    $changed = $false
+    $dword = [Microsoft.Win32.RegistryValueKind]::DWord
+    if ($On) {
+        foreach ($t in $Tweaks) {
+            $k = $null
+            try {
+                $k = $Root.CreateSubKey($t.Path)
+                $cur = $k.GetValue($t.Name)
+                # Something else made this value, with another type: leave it alone.
+                if ($null -ne $cur -and $k.GetValueKind($t.Name) -ne $dword) { continue }
+                if ($null -eq $cur -or [int]$cur -ne [int]$t.Value) {
+                    $id = $t.Path + '|' + $t.Name + '|'
+                    $old = ''
+                    if ($null -ne $cur) { $old = [string][int]$cur }
+                    $k.SetValue($t.Name, [int]$t.Value, $dword)
+                    $known = $false
+                    foreach ($e in $state) { if ($e.StartsWith($id, [StringComparison]::OrdinalIgnoreCase)) { $known = $true; break } }
+                    if (-not $known) { $state.Add($id + $old); $changed = $true }
+                }
+                $res.Count++
+            } catch {
+                if ($t.Try) { $res.Refused++ }
+                elseif (-not $res.Failed) { $res.Failed = $t.Name + ': ' + $_.Exception.Message }
+            } finally { Close-Key $k }
+        }
+    } else {
+        foreach ($e in $state.ToArray()) {
+            $bits = $e.Split('|')
+            $k = $null
+            try {
+                if ($bits.Count -eq 3 -and $bits[0] -and $bits[1]) {
+                    $k = $Root.OpenSubKey($bits[0], $true)
+                    if ($k) {
+                        if ($bits[2] -eq '') { $k.DeleteValue($bits[1], $false) }
+                        else { $k.SetValue($bits[1], [int]$bits[2], $dword) }
+                    }
+                    Close-Key $k
+                    $k = $null
+                    Remove-EmptyKeys $Root $bits[0]
+                    $res.Back++
+                }
+                $null = $state.Remove($e)
+                $changed = $true
+            } catch {
+                if (-not $res.Failed) { $res.Failed = $bits[1] + ': ' + $_.Exception.Message }
+            } finally { Close-Key $k }
+        }
+    }
+    if ($changed) { Write-StateList $Root $List $state }
+    return $res
+}
+
+# ============================================================================
+#  Adobe: Creative Cloud at startup
 #  Task Manager's Startup apps switch: a 12-byte value under StartupApproved whose
 #  first byte is odd when the entry is turned off. The Run entry itself is untouched.
 # ============================================================================
@@ -595,7 +818,7 @@ function Get-AdobeRunNames($Root, [string]$RunPath) {
 # even before they exist> }. Off ($On false) puts back only what this turned off.
 function Set-StartupQuiet($Root, [object[]]$Pairs, [bool]$On) {
     $res = @{ Off = @(); Ready = $false; Back = 0; Failed = '' }
-    $state = Read-StateList $Root 'Startup'
+    $state = Read-StateList $Root 'AdobeStartup'
     $changed = $false
     foreach ($p in $Pairs) {
         $ak = $null
@@ -628,7 +851,7 @@ function Set-StartupQuiet($Root, [object[]]$Pairs, [bool]$On) {
             $res.Failed = $_.Exception.Message
         } finally { Close-Key $ak }
     }
-    if ($changed) { Write-StateList $Root 'Startup' $state }
+    if ($changed) { Write-StateList $Root 'AdobeStartup' $state }
     return $res
 }
 
@@ -644,20 +867,25 @@ function Set-MachineStartupQuiet([bool]$On) {
 }
 
 # ============================================================================
-#  Part 2: Windows notifications from Adobe apps
+#  Adobe: Windows notifications from Adobe apps
 #  Settings > System > Notifications writes Enabled = 0 under Notifications\Settings\<app id>.
 # ============================================================================
 
-# App ids (PackageFamilyName!AppId) of Adobe's Microsoft Store / MSIX packages: Lightroom,
-# Adobe's notification client and others.
-function Get-AdobeAppIds([bool]$AllUsers) {
-    $ids = New-Object System.Collections.Generic.List[string]
+# App ids (PackageFamilyName!AppId) of Microsoft Store / MSIX apps, as notifications know
+# them: Adobe's (Lightroom, Adobe's notification client and others) and Windows' nagging
+# ones (QQ.NagApps).
+function Get-StoreAppIds([bool]$AllUsers) {
+    $adobe = New-Object System.Collections.Generic.List[string]
+    $nag = New-Object System.Collections.Generic.List[string]
     $pk = @()
     try {
         if ($AllUsers) { $pk = @(Get-AppxPackage -AllUsers -ErrorAction Stop) } else { $pk = @(Get-AppxPackage -ErrorAction Stop) }
     } catch { }
     foreach ($p in $pk) {
-        if (-not (([string]$p.Name -match '(?i)adobe') -or ([string]$p.Publisher -match '(?i)adobe'))) { continue }
+        $ids = $null
+        if (([string]$p.Name -match '(?i)adobe') -or ([string]$p.Publisher -match '(?i)adobe')) { $ids = $adobe }
+        elseif ([string]$p.Name -match $script:QQ.NagApps) { $ids = $nag }
+        else { continue }
         try {
             $man = Join-Path ([string]$p.InstallLocation) 'AppxManifest.xml'
             if (-not (Test-Path -LiteralPath $man)) { continue }
@@ -669,12 +897,12 @@ function Get-AdobeAppIds([bool]$AllUsers) {
             }
         } catch { }
     }
-    return , $ids.ToArray()
+    return @{ Adobe = $adobe.ToArray(); Windows = $nag.ToArray() }
 }
 
 function Set-NotificationsQuiet($Root, [string[]]$AppIds, [bool]$On) {
     $res = @{ Ids = @(); Back = 0; Failed = '' }
-    $state = Read-StateList $Root 'Notifications'
+    $state = Read-StateList $Root 'AdobeAlerts'
     $changed = $false
     try {
         if ($On) {
@@ -713,12 +941,12 @@ function Set-NotificationsQuiet($Root, [string[]]$AppIds, [bool]$On) {
             }
         }
     } catch { $res.Failed = $_.Exception.Message }
-    if ($changed) { Write-StateList $Root 'Notifications' $state }
+    if ($changed) { Write-StateList $Root 'AdobeAlerts' $state }
     return $res
 }
 
 # ============================================================================
-#  Part 3: Acrobat and Reader policies (HKLM)
+#  Adobe: Acrobat and Reader policies (HKLM)
 # ============================================================================
 
 function Get-PolicyKeyPaths {
@@ -774,14 +1002,14 @@ function Set-AcrobatQuiet([bool]$On) {
 }
 
 # ============================================================================
-#  Part 4: "Creative Cloud Files" in File Explorer's left-hand list
+#  Adobe: "Creative Cloud Files" in File Explorer's left-hand list
 #  Cloud folders are pinned there by System.IsPinnedToNameSpaceTree = 1 on their CLSID.
 # ============================================================================
 
 function Set-ExplorerQuiet($Root, $Classes, [string]$Prefix, [bool]$On) {
     $res = @{ Hidden = 0; Back = 0; Failed = '' }
     if ($null -eq $Classes) { return $res }
-    $state = Read-StateList $Root 'Explorer'
+    $state = Read-StateList $Root 'AdobeFiles'
     $changed = $false
     try {
         if ($On) {
@@ -820,7 +1048,7 @@ function Set-ExplorerQuiet($Root, $Classes, [string]$Prefix, [bool]$On) {
             }
         }
     } catch { $res.Failed = $_.Exception.Message }
-    if ($changed) { Write-StateList $Root 'Explorer' $state }
+    if ($changed) { Write-StateList $Root 'AdobeFiles' $state }
     return $res
 }
 
@@ -876,12 +1104,14 @@ function Open-AccountHive($A, [int]$N) {
         $h.Root = [Microsoft.Win32.Registry]::CurrentUser
         $h.Classes = $h.Root
         $h.Prefix = 'Software\Classes\'
+        Move-OldState $h.Root
         return $h
     }
     if ($A.Sid) {
         $h.Root = $users.OpenSubKey($A.Sid, $true)
         if ($h.Root) {
             $h.Classes = $users.OpenSubKey($A.Sid + '_Classes', $true)
+            Move-OldState $h.Root
             return $h
         }
     }
@@ -899,6 +1129,7 @@ function Open-AccountHive($A, [int]$N) {
         }
     }
     if ($null -eq $h.Root) { Close-AccountHive $h; throw 'its settings could not be read' }
+    Move-OldState $h.Root
     return $h
 }
 
@@ -920,16 +1151,23 @@ function Close-AccountHive($H) {
     }
 }
 
-# The per-account parts for one account.
-function Invoke-AccountParts($H, [hashtable]$On, [string[]]$AppIds) {
-    $pairs = @(@{ Run = 'Software\Microsoft\Windows\CurrentVersion\Run'; Approved = 'Run'; Always = @($script:QQ.CcRunName) })
+# The per-account parts for one account. $AppIds: from Get-StoreAppIds.
+function Invoke-AccountParts($H, [hashtable]$On, $AppIds) {
     $r = @{}
-    $r.Startup = Set-StartupQuiet $H.Root $pairs ([bool]$On.Startup)
-    $r.Notifications = Set-NotificationsQuiet $H.Root $AppIds ([bool]$On.Notifications)
-    $r.Explorer = Set-ExplorerQuiet $H.Root $H.Classes $H.Prefix ([bool]$On.Explorer)
+    $any = $false
+    foreach ($p in $script:UserWinParts) {
+        $tw = Get-Tweaks $p 'U'
+        if ($p -eq 'Alerts') { $tw = @($tw) + (New-ToastTweaks $AppIds.Windows) }
+        $r[$p] = Set-TweaksQuiet $H.Root $p $tw ([bool]$On[$p])
+        if ($On[$p]) { $any = $true }
+    }
+    $pairs = @(@{ Run = 'Software\Microsoft\Windows\CurrentVersion\Run'; Approved = 'Run'; Always = @($script:QQ.CcRunName) })
+    $r.AdobeStartup = Set-StartupQuiet $H.Root $pairs ([bool]$On.AdobeStartup)
+    $r.AdobeAlerts = Set-NotificationsQuiet $H.Root $AppIds.Adobe ([bool]$On.AdobeAlerts)
+    $r.AdobeFiles = Set-ExplorerQuiet $H.Root $H.Classes $H.Prefix ([bool]$On.AdobeFiles)
     $k = $null
     try {
-        if ($On.Startup -or $On.Notifications -or $On.Explorer) {
+        if ($any -or $On.AdobeStartup -or $On.AdobeAlerts -or $On.AdobeFiles) {
             $k = $H.Root.CreateSubKey($script:QQ.StateKey)
             $k.SetValue('Applied', (Get-Date).ToString('yyyy-MM-dd HH:mm'), [Microsoft.Win32.RegistryValueKind]::String)
         } else {
@@ -942,34 +1180,53 @@ function Invoke-AccountParts($H, [hashtable]$On, [string[]]$AppIds) {
 }
 
 # ============================================================================
-#  Part 5: the sign-in task
+#  The sign-in task
 #  Runs as SYSTEM (no window) a minute after anyone signs in, and applies the saved ticks
 #  to the machine and to the accounts that are signed in. It never loads the settings
 #  files of accounts that are not signed in, so it cannot get in the way of a sign-in.
 # ============================================================================
 
-function Get-TaskDir { return (Join-Path $env:ProgramFiles 'OOBE-Adobe') }
+function Get-TaskDir { return (Join-Path $env:ProgramFiles 'OOBE-Quiet') }
 
+# This version's task, or version 1's.
 function Get-RecheckTask {
+    foreach ($name in @($script:QQ.TaskName, $script:QQ.OldTaskName)) {
+        try {
+            $svc = New-Object -ComObject 'Schedule.Service'
+            $svc.Connect()
+            return $svc.GetFolder('\').GetTask($name)
+        } catch { }
+    }
+    return $null
+}
+
+# Version 1's task and its copy of the script (C:\Program Files\OOBE-Adobe).
+function Remove-OldTask {
     try {
         $svc = New-Object -ComObject 'Schedule.Service'
         $svc.Connect()
-        return $svc.GetFolder('\').GetTask($script:QQ.TaskName)
-    } catch {
-        return $null
+        $svc.GetFolder('\').DeleteTask($script:QQ.OldTaskName, 0)
+    } catch { }
+    $dir = Join-Path $env:ProgramFiles 'OOBE-Adobe'
+    foreach ($f in @('adobe-quiet.ps1', 'quiet.log')) {
+        $file = Join-Path $dir $f
+        if (Test-Path -LiteralPath $file) { try { Remove-Item -LiteralPath $file -Force -ErrorAction Stop } catch { } }
     }
+    try {
+        if ((Test-Path -LiteralPath $dir) -and -not (Get-ChildItem -LiteralPath $dir -Force | Select-Object -First 1)) { Remove-Item -LiteralPath $dir -Force -ErrorAction Stop }
+    } catch { }
 }
 
 # This script's text: from its own file, or downloaded again after irm | iex.
 function Get-ScriptText {
     if ($script:SelfPath -and $script:SelfPath -match '\.ps1$' -and (Test-Path -LiteralPath $script:SelfPath)) {
         $t = [IO.File]::ReadAllText($script:SelfPath)
-        if ($t -match 'function Start-AdobeQuiet') { return $t }
+        if ($t -match 'function Start-OobeQuiet') { return $t }
     }
     $wc = New-Object Net.WebClient
-    $wc.Headers['User-Agent'] = 'OOBE-Adobe-Quiet/' + $script:QQ.Version
+    $wc.Headers['User-Agent'] = 'OOBE-Quiet/' + $script:QQ.Version
     $t = $wc.DownloadString($script:QQ.RawUrl)
-    if ($t -notmatch 'function Start-AdobeQuiet') { throw 'the downloaded copy did not look right' }
+    if ($t -notmatch 'function Start-OobeQuiet') { throw 'the downloaded copy did not look right' }
     return $t
 }
 
@@ -979,7 +1236,7 @@ function Register-RecheckTask([string]$ScriptPath) {
     $folder = $svc.GetFolder('\')
     try { $folder.DeleteTask($script:QQ.TaskName, 0) } catch { }
     $td = $svc.NewTask(0)
-    $td.RegistrationInfo.Description = 'Created by OOBE-Adobe Quiet: a minute after each sign-in, keeps Adobe ads and pop-ups turned off. To remove it, run the script again and choose Undo everything.'
+    $td.RegistrationInfo.Description = 'Created by OOBE-Quiet: a minute after each sign-in, keeps the Windows and Adobe ads, tips and pop-ups turned off. To remove it, run the script again (irm gjhayes.github.io/oobe-o365/quiet|iex) and choose Undo everything.'
     $td.Settings.Enabled = $true
     $td.Settings.DisallowStartIfOnBatteries = $false
     $td.Settings.StopIfGoingOnBatteries = $false
@@ -995,8 +1252,9 @@ function Register-RecheckTask([string]$ScriptPath) {
 }
 
 function Set-RecheckQuiet([bool]$On) {
+    Remove-OldTask
     $dir = Get-TaskDir
-    $file = Join-Path $dir 'adobe-quiet.ps1'
+    $file = Join-Path $dir 'quiet.ps1'
     if ($On) {
         $text = $null
         try { $text = Get-ScriptText } catch { return @{ Ok = $false; Text = 'no copy of this script for the task (' + $_.Exception.Message + ')' } }
@@ -1066,12 +1324,16 @@ function Get-AdobeInventory([string[]]$AppIds) {
     return , $names.ToArray()
 }
 
+# Parts = the ticks last applied; Known = the parts there were then (version 1 had only
+# the Adobe ones), so parts added since start ticked.
 function Get-MachineState {
-    $st = @{ Parts = @(); Applied = '' }
+    $st = @{ Parts = @(); Applied = ''; Known = @('AdobeStartup', 'AdobeAlerts', 'Acrobat', 'AdobeFiles', 'Recheck') }
     $v = Get-RegValues $script:QQ.StateKey
     if ($v) {
         $st.Parts = @(@($v['Parts']) | Where-Object { $_ })
         $st.Applied = [string]$v['Applied']
+        $known = @(@($v['Known']) | Where-Object { $_ })
+        if ($known.Count -gt 0) { $st.Known = $known }
     }
     return $st
 }
@@ -1087,10 +1349,11 @@ function Save-MachineState([string[]]$Parts, [bool]$IsRecheck) {
             $k.SetValue('Checked', $now, [Microsoft.Win32.RegistryValueKind]::String)
         } elseif ($Parts.Count -gt 0) {
             $k.SetValue('Parts', [string[]]$Parts, [Microsoft.Win32.RegistryValueKind]::MultiString)
+            $k.SetValue('Known', [string[]](Get-PartKeys), [Microsoft.Win32.RegistryValueKind]::MultiString)
             $k.SetValue('Applied', $now, [Microsoft.Win32.RegistryValueKind]::String)
             $k.SetValue('Version', $script:QQ.Version, [Microsoft.Win32.RegistryValueKind]::String)
         } else {
-            foreach ($n in @('Parts', 'Applied', 'Version', 'Checked')) { $k.DeleteValue($n, $false) }
+            foreach ($n in @('Parts', 'Known', 'Applied', 'Version', 'Checked')) { $k.DeleteValue($n, $false) }
         }
         Close-Key $k
         $k = $null
@@ -1110,14 +1373,44 @@ function Get-UserApplied {
     return ''
 }
 
+# "Windows 11 Home 24H2". Home matters: some policies are only promised for Pro and up.
+function Get-WindowsInfo {
+    $w = @{ Name = 'Windows'; Home = $false }
+    $v = Get-RegValues 'SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    if ($null -eq $v) { return $w }
+    $build = 0
+    $null = [int]::TryParse([string]$v['CurrentBuild'], [ref]$build)
+    $w.Name = 'Windows 10'
+    if ($build -ge 22000) { $w.Name = 'Windows 11' }
+    $ed = [string]$v['EditionID']
+    $map = @{
+        Core = 'Home'; CoreN = 'Home N'; CoreSingleLanguage = 'Home'; CoreCountrySpecific = 'Home'
+        Professional = 'Pro'; ProfessionalN = 'Pro N'; ProfessionalEducation = 'Pro Education'
+        ProfessionalWorkstation = 'Pro for Workstations'; Education = 'Education'; Enterprise = 'Enterprise'
+        EnterpriseS = 'Enterprise LTSC'; IoTEnterprise = 'IoT Enterprise'; IoTEnterpriseS = 'IoT Enterprise LTSC'
+    }
+    if ($map.ContainsKey($ed)) { $w.Name += ' ' + $map[$ed] } elseif ($ed) { $w.Name += ' ' + $ed }
+    $w.Home = ($ed -like 'Core*')
+    $dv = [string]$v['DisplayVersion']
+    if ($dv) { $w.Name += ' ' + $dv }
+    return $w
+}
+
 function Get-QuietInfo([bool]$LoadedOnly) {
     $s = @{}
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
     $s.User = $id.Name
     $s.IsSystem = $id.IsSystem
     $s.IsAdmin = (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-    $s.AppIds = Get-AdobeAppIds $s.IsAdmin
-    $s.Adobe = Get-AdobeInventory $s.AppIds
+    $s.Win = Get-WindowsInfo
+    $s.AppIds = Get-StoreAppIds $s.IsAdmin
+    $s.Adobe = Get-AdobeInventory $s.AppIds.Adobe
+    if ($s.IsAdmin) {
+        $hk = $null
+        try { $hk = Open-HklmBase; Move-OldState $hk } catch { } finally { Close-Key $hk }
+    } else {
+        Move-OldState ([Microsoft.Win32.Registry]::CurrentUser)
+    }
     $s.State = Get-MachineState
     if ($s.IsAdmin) {
         $s.Accounts = Get-Accounts $LoadedOnly
@@ -1135,7 +1428,11 @@ function Get-QuietInfo([bool]$LoadedOnly) {
 #  Doing it
 # ============================================================================
 
-function Get-PartKeys { return @('Startup', 'Notifications', 'Acrobat', 'Explorer', 'Recheck') }
+function Get-PartKeys {
+    $keys = @()
+    foreach ($d in $script:PartDefs) { $keys += $d.Key }
+    return , $keys
+}
 
 function Get-AllOff {
     $on = @{}
@@ -1143,11 +1440,12 @@ function Get-AllOff {
     return $on
 }
 
+# The ticks last applied (parts added since then start ticked), or all of them.
 function Get-DefaultTicks {
     $t = @{}
     $st = $script:Sys.State
     foreach ($d in $script:PartDefs) {
-        if ($script:Sys.IsAdmin -and $st.Parts.Count -gt 0) { $t[$d.Key] = ($st.Parts -contains $d.Key) }
+        if ($script:Sys.IsAdmin -and $st.Parts.Count -gt 0 -and $st.Known -contains $d.Key) { $t[$d.Key] = ($st.Parts -contains $d.Key) }
         else { $t[$d.Key] = $true }
         if ($d.Machine -and -not $script:Sys.IsAdmin) { $t[$d.Key] = $false }
     }
@@ -1155,8 +1453,8 @@ function Get-DefaultTicks {
         foreach ($part in ([string]$x -split '[,;\s]+')) {
             if (-not $part) { continue }
             $hit = $false
-            foreach ($d in $script:PartDefs) { if ($d.Key -eq $part) { $t[$d.Key] = $false; $hit = $true } }
-            if (-not $hit) { throw ('Unknown -Skip "' + $part + '". Use: ' + ((Get-PartKeys) -join ', ')) }
+            foreach ($d in $script:PartDefs) { if ($d.Key -eq $part -or $d.Group -eq $part) { $t[$d.Key] = $false; $hit = $true } }
+            if (-not $hit) { throw ('Unknown -Skip "' + $part + '". Use Windows, Adobe or: ' + ((Get-PartKeys) -join ', ')) }
         }
     }
     return $t
@@ -1179,6 +1477,15 @@ function Get-Plural([int]$N, [string]$One, [string]$Many) {
     return ([string]$N + ' ' + $Many)
 }
 
+function Get-ScopeText($A) {
+    if (-not $script:Sys.IsAdmin) { return ('for ' + $env:USERNAME) }
+    $bits = @()
+    if ($A.Users -gt 0) { $bits += (Get-Plural $A.Users 'account' 'accounts') }
+    if ($A.Default) { $bits += 'accounts made later' }
+    if ($bits.Count -eq 0) { return '' }
+    return ('for ' + ($bits -join ' and '))
+}
+
 # Applies $On (part -> bool). A part that is off is put back the way it was, as far as
 # this changed it. All off = undo everything. Returns a result for Show-Result.
 function Invoke-Quiet([hashtable]$On, [bool]$IsRecheck) {
@@ -1187,23 +1494,36 @@ function Invoke-Quiet([hashtable]$On, [bool]$IsRecheck) {
     $undoAll = -not ($On.Values -contains $true)
     $wasParts = @($sys.State.Parts)
 
-    $st = @{}
-    $st.Startup = New-Step 'Creative Cloud at startup'
-    $st.Notifications = New-Step 'Adobe pop-up notifications'
-    $st.Acrobat = New-Step 'Acrobat and Reader'
-    $st.Explorer = New-Step 'File Explorer'
-    $st.Recheck = New-Step 'Check at every sign-in'
-    $title = 'Turning off Adobe''s ads, offers and pop-ups'
-    if ($undoAll) { $title = 'Putting Adobe back the way it was' }
-    $script:Run = @{ Title = $title; Steps = @($st.Startup, $st.Notifications, $st.Acrobat, $st.Explorer, $st.Recheck) }
+    $st = @{ Accounts = (New-Step 'Windows accounts') }
+    $steps = @($st.Accounts)
+    foreach ($d in $script:PartDefs) {
+        $st[$d.Key] = New-Step $d.Step
+        $steps += $st[$d.Key]
+    }
+    $title = 'Turning off the ads, tips and pop-ups'
+    $skipText = 'not ticked'
+    if ($undoAll) { $title = 'Putting everything back the way it was'; $skipText = 'nothing to put back' }
+    $script:Run = @{ Title = $title; Steps = $steps }
     $script:PlainSeen = @{}
     if (-not $script:UiPlain -and -not $script:Silent) { Reset-Frame }
 
-    # This PC: Creative Cloud's own startup entry and the Acrobat policies.
+    # This PC: Windows and browser policies, Creative Cloud's own startup entry, Acrobat.
+    $mach = @{}
     $mStart = $null
     if ($admin) {
-        Set-Step $st.Startup 'run' 'this PC'
-        $mStart = Set-MachineStartupQuiet ([bool]$On.Startup)
+        $hk = $null
+        try {
+            $hk = Open-HklmBase
+            foreach ($p in $script:MachineWinParts) {
+                Set-Step $st[$p] 'run' 'this PC'
+                $mach[$p] = Set-TweaksQuiet $hk $p (Get-Tweaks $p 'M') ([bool]$On[$p])
+            }
+        } catch {
+            $msg = $_.Exception.Message
+            foreach ($p in $script:MachineWinParts) { if (-not $mach.ContainsKey($p)) { $mach[$p] = @{ Count = 0; Back = 0; Refused = 0; Failed = $msg } } }
+        } finally { Close-Key $hk }
+        Set-Step $st.AdobeStartup 'run' 'this PC'
+        $mStart = Set-MachineStartupQuiet ([bool]$On.AdobeStartup)
     }
     if ($On.Acrobat) {
         Set-Step $st.Acrobat 'run'
@@ -1221,16 +1541,18 @@ function Invoke-Quiet([hashtable]$On, [bool]$IsRecheck) {
     } elseif (-not $admin) {
         Set-Step $st.Acrobat 'skip' 'needs an administrator'
     } else {
-        Set-Step $st.Acrobat 'skip' 'not ticked'
+        Set-Step $st.Acrobat 'skip' $skipText
     }
 
     # Each account.
-    $agg = @{ Off = @(); Ready = $false; StartBack = 0; NotifIds = @(); NotifAccounts = 0; NotifBack = 0; Hidden = 0; ExpBack = 0; Errors = @(); Done = 0 }
+    $wa = @{}
+    foreach ($p in $script:UserWinParts) { $wa[$p] = @{ Users = 0; Default = $false; Back = 0; Refused = 0 } }
+    $agg = @{ Off = @(); Ready = $false; StartBack = 0; NotifIds = @(); NotifAccounts = 0; NotifBack = 0; Hidden = 0; ExpBack = 0; Errors = @(); Names = @(); Default = $false }
     $n = 0
+    $total = @($sys.Accounts).Count
     foreach ($acc in $sys.Accounts) {
         $n++
-        $who = 'account ' + $n + ' of ' + @($sys.Accounts).Count + ': ' + $acc.Name
-        Set-Step $st.Notifications 'run' $who
+        Set-Step $st.Accounts 'run' ('account ' + $n + ' of ' + $total + ': ' + $acc.Name)
         $h = $null
         try {
             $h = Open-AccountHive $acc $n
@@ -1240,16 +1562,24 @@ function Invoke-Quiet([hashtable]$On, [bool]$IsRecheck) {
         }
         try {
             $r = Invoke-AccountParts $h $On $sys.AppIds
-            $agg.Done++
-            foreach ($x in $r.Startup.Off) { if ($agg.Off -notcontains $x) { $agg.Off += $x } }
-            if ($r.Startup.Ready) { $agg.Ready = $true }
-            $agg.StartBack += $r.Startup.Back
-            if (@($r.Notifications.Ids).Count -gt 0 -and $acc.Kind -ne 'default') { $agg.NotifAccounts++ }
-            foreach ($x in $r.Notifications.Ids) { if ($agg.NotifIds -notcontains $x) { $agg.NotifIds += $x } }
-            $agg.NotifBack += $r.Notifications.Back
-            $agg.Hidden += $r.Explorer.Hidden
-            $agg.ExpBack += $r.Explorer.Back
-            foreach ($f in @($r.Startup.Failed, $r.Notifications.Failed, $r.Explorer.Failed)) {
+            $isDefault = ($acc.Kind -eq 'default')
+            if ($isDefault) { $agg.Default = $true } else { $agg.Names += $acc.Name }
+            foreach ($p in $script:UserWinParts) {
+                $x = $r[$p]
+                if ($x.Count -gt 0) { if ($isDefault) { $wa[$p].Default = $true } else { $wa[$p].Users++ } }
+                $wa[$p].Back += $x.Back
+                $wa[$p].Refused += $x.Refused
+                if ($x.Failed) { $agg.Errors += ($acc.Name + ': ' + $x.Failed) }
+            }
+            foreach ($x in $r.AdobeStartup.Off) { if ($agg.Off -notcontains $x) { $agg.Off += $x } }
+            if ($r.AdobeStartup.Ready) { $agg.Ready = $true }
+            $agg.StartBack += $r.AdobeStartup.Back
+            if (@($r.AdobeAlerts.Ids).Count -gt 0 -and -not $isDefault) { $agg.NotifAccounts++ }
+            foreach ($x in $r.AdobeAlerts.Ids) { if ($agg.NotifIds -notcontains $x) { $agg.NotifIds += $x } }
+            $agg.NotifBack += $r.AdobeAlerts.Back
+            $agg.Hidden += $r.AdobeFiles.Hidden
+            $agg.ExpBack += $r.AdobeFiles.Back
+            foreach ($f in @($r.AdobeStartup.Failed, $r.AdobeAlerts.Failed, $r.AdobeFiles.Failed)) {
                 if ($f) { $agg.Errors += ($acc.Name + ': ' + $f) }
             }
         } catch {
@@ -1258,50 +1588,100 @@ function Invoke-Quiet([hashtable]$On, [bool]$IsRecheck) {
             Close-AccountHive $h
         }
     }
-    $errText = ''
-    if ($agg.Errors.Count -gt 0) { $errText = ' (' + ($agg.Errors -join '; ') + ')' }
+
+    # Accounts
+    $txt = $env:USERNAME + ' only (not an administrator)'
+    if ($admin) {
+        $bits = @()
+        if (@($agg.Names).Count -gt 0) { $bits += (Join-Names $agg.Names 4) }
+        if ($agg.Default) { $bits += 'accounts made later' }
+        $txt = $bits -join ' and '
+        if ($IsRecheck) { $txt = 'signed in: ' + $txt }
+    }
+    if ($agg.Errors.Count -gt 0) {
+        $err = $agg.Errors -join '; '
+        if ($txt) { $err = $txt + '; ' + $err }
+        Set-Step $st.Accounts 'warn' $err
+    }
+    elseif (-not $txt) { Set-Step $st.Accounts 'warn' 'none found' }
+    else { Set-Step $st.Accounts 'ok' $txt }
+
+    # Windows
+    $done = @{
+        Tips    = 'off'
+        Alerts  = 'Windows Security shows only what needs action; Tips, Xbox, News and suggestion pop-ups off'
+        Taskbar = 'Widgets and Task View buttons hidden'
+        Search  = 'no web results or search highlights'
+        Edge    = 'no news feed, welcome tour, shopping, Rewards or offers; Edge says "Managed by your organization"'
+        Sites   = 'Edge and Chrome block them all; Firefox blocks new requests'
+    }
+    foreach ($d in $script:PartDefs) {
+        if ($d.Group -ne 'Windows') { continue }
+        $p = $d.Key
+        $m = $mach[$p]
+        $u = $wa[$p]
+        if ($m -and $m.Failed) { Set-Step $st[$p] 'fail' $m.Failed; continue }
+        if ($On[$p]) {
+            $txt = $done[$p]
+            if ($u) { $sc = Get-ScopeText $u; if ($sc) { $txt += ' ' + $sc } }
+            if (-not $admin -and $p -eq 'Alerts') { $txt = 'Tips, Xbox, News and suggestion pop-ups off ' + (Get-ScopeText $u) + '; the Windows Security setting needs an administrator' }
+            if (-not $admin -and $p -eq 'Taskbar') {
+                if ($u.Refused -eq 0) { $txt = 'Widgets and Task View buttons hidden ' + (Get-ScopeText $u) }
+                else { $txt = 'Task View button hidden ' + (Get-ScopeText $u) + '; Widgets needs an administrator' }
+            }
+            if ($p -eq 'Search' -and $u.Refused -gt 0) {
+                $txt = 'no search highlights ' + (Get-ScopeText $u) + '; web results stay'
+                if (-not $admin) { $txt += ' (that needs an administrator)' }
+            }
+            if ($admin -and $p -eq 'Taskbar' -and $sys.Win.Home) { $txt += '. On Home, if Widgets is still there after a restart, turn it off in Taskbar settings' }
+            Set-Step $st[$p] 'ok' $txt
+        } else {
+            $back = 0
+            if ($m) { $back += $m.Back }
+            if ($u) { $back += $u.Back }
+            if ($back -gt 0) { Set-Step $st[$p] 'ok' 'back the way it was' }
+            elseif ($d.Machine -and -not $admin) { Set-Step $st[$p] 'skip' 'needs an administrator' }
+            else { Set-Step $st[$p] 'skip' $skipText }
+        }
+    }
+
+    # Adobe
     $later = 'run this again once the Adobe apps are installed'
     if ($On.Recheck) { $later = 'the sign-in check takes care of it later' }
-
-    # Startup
-    if ($On.Startup) {
+    if ($On.AdobeStartup) {
         $off = @($agg.Off)
         if ($mStart) { foreach ($x in $mStart.Off) { if ($off -notcontains $x) { $off += $x } } }
         $ready = ($agg.Ready -or ($mStart -and $mStart.Ready))
-        if ($mStart -and $mStart.Failed) { Set-Step $st.Startup 'fail' $mStart.Failed }
-        elseif (-not $admin) { Set-Step $st.Startup 'warn' ('done for ' + $env:USERNAME + ' only; Creative Cloud''s own startup entry needs an administrator') }
-        elseif ($off.Count -gt 0) { Set-Step $st.Startup 'ok' ('off: ' + (Join-Names $off 4)) }
-        elseif ($ready) { Set-Step $st.Startup 'ok' 'ready: it will not start with Windows once it is installed' }
-        else { Set-Step $st.Startup 'ok' 'nothing starts with Windows' }
+        if ($mStart -and $mStart.Failed) { Set-Step $st.AdobeStartup 'fail' $mStart.Failed }
+        elseif (-not $admin) { Set-Step $st.AdobeStartup 'warn' ('done for ' + $env:USERNAME + ' only; Creative Cloud''s own startup entry needs an administrator') }
+        elseif ($off.Count -gt 0) { Set-Step $st.AdobeStartup 'ok' ('off: ' + (Join-Names $off 4)) }
+        elseif ($ready) { Set-Step $st.AdobeStartup 'ok' 'ready: it will not start with Windows once it is installed' }
+        else { Set-Step $st.AdobeStartup 'ok' 'nothing starts with Windows' }
     } else {
         $back = $agg.StartBack
         if ($mStart) { $back += $mStart.Back }
-        if ($back -gt 0) { Set-Step $st.Startup 'ok' 'starts with Windows again' } else { Set-Step $st.Startup 'skip' 'not ticked' }
+        if ($back -gt 0) { Set-Step $st.AdobeStartup 'ok' 'starts with Windows again' } else { Set-Step $st.AdobeStartup 'skip' $skipText }
     }
 
-    # Notifications
-    $state = 'ok'
-    if ($agg.Errors.Count -gt 0) { $state = 'warn' }
-    if ($On.Notifications) {
+    if ($On.AdobeAlerts) {
         $ids = @($agg.NotifIds).Count
         if ($ids -gt 0) {
             $txt = 'off for ' + (Get-Plural $ids 'Adobe app' 'Adobe apps')
             if ($agg.NotifAccounts -gt 0) { $txt += ' in ' + (Get-Plural $agg.NotifAccounts 'account' 'accounts') }
             else { $txt += ' for accounts made later' }
-            Set-Step $st.Notifications $state ($txt + $errText)
+            Set-Step $st.AdobeAlerts 'ok' $txt
         } else {
-            Set-Step $st.Notifications $state ('no Adobe apps with notifications yet; ' + $later + $errText)
+            Set-Step $st.AdobeAlerts 'ok' ('no Adobe apps with notifications yet; ' + $later)
         }
     } else {
-        if ($agg.NotifBack -gt 0) { Set-Step $st.Notifications $state ('back on' + $errText) } else { Set-Step $st.Notifications 'skip' ('not ticked' + $errText) }
+        if ($agg.NotifBack -gt 0) { Set-Step $st.AdobeAlerts 'ok' 'back on' } else { Set-Step $st.AdobeAlerts 'skip' $skipText }
     }
 
-    # File Explorer
-    if ($On.Explorer) {
-        if ($agg.Hidden -gt 0) { Set-Step $st.Explorer $state ('hidden in ' + (Get-Plural $agg.Hidden 'account' 'accounts') + '; shows after the next sign-in' + $errText) }
-        else { Set-Step $st.Explorer $state ('no "Creative Cloud Files" entry yet (it comes with the Creative Cloud app); ' + $later + $errText) }
+    if ($On.AdobeFiles) {
+        if ($agg.Hidden -gt 0) { Set-Step $st.AdobeFiles 'ok' ('hidden in ' + (Get-Plural $agg.Hidden 'account' 'accounts') + ' after the next sign-in') }
+        else { Set-Step $st.AdobeFiles 'ok' ('no "Creative Cloud Files" entry yet (it comes with the Creative Cloud app); ' + $later) }
     } else {
-        if ($agg.ExpBack -gt 0) { Set-Step $st.Explorer $state ('shown again after the next sign-in' + $errText) } else { Set-Step $st.Explorer 'skip' ('not ticked' + $errText) }
+        if ($agg.ExpBack -gt 0) { Set-Step $st.AdobeFiles 'ok' 'shown again after the next sign-in' } else { Set-Step $st.AdobeFiles 'skip' $skipText }
     }
 
     # The sign-in task
@@ -1317,7 +1697,7 @@ function Invoke-Quiet([hashtable]$On, [bool]$IsRecheck) {
     } elseif (-not $admin) {
         Set-Step $st.Recheck 'skip' 'needs an administrator'
     } else {
-        Set-Step $st.Recheck 'skip' 'not ticked'
+        Set-Step $st.Recheck 'skip' $skipText
     }
 
     if ($admin) {
@@ -1329,10 +1709,10 @@ function Invoke-Quiet([hashtable]$On, [bool]$IsRecheck) {
     $res = @{ Undo = $undoAll; Steps = $script:Run.Steps; Ok = $true; Headline = ''; Next = '' }
     foreach ($s in $res.Steps) { if ($s.State -eq 'fail') { $res.Ok = $false } }
     if ($undoAll) {
-        $res.Headline = 'Adobe is back the way it was'
+        $res.Headline = 'Everything is back the way it was'
         $res.Next = 'Restart, or sign out and back in, to see all of it.'
     } else {
-        $res.Headline = 'Adobe will be quieter'
+        $res.Headline = 'This PC will be quieter'
         $res.Next = 'Restart, or sign out and back in, to see all of it. Run this again any time to change the ticks or undo everything.'
         if ($admin -and @($sys.Accounts | Where-Object { $_.Kind -eq 'user' }).Count -eq 0) {
             $res.Next = 'Accounts made from now on get it too. ' + $res.Next
@@ -1358,9 +1738,10 @@ function Write-Field([string]$Label, [string]$Text, [ConsoleColor]$Color = [Cons
 
 function Show-Status {
     $s = $script:Sys
+    Write-Field 'Windows' $s.Win.Name
     $adobe = @($s.Adobe)
     if ($adobe.Count -gt 0) { Write-Field 'Adobe' (Join-Names $adobe 5) Yellow }
-    else { Write-Field 'Adobe' 'nothing installed yet; the settings are ready for when it is' }
+    else { Write-Field 'Adobe' 'nothing installed yet; the Adobe settings are ready for when it is' }
     if ($s.IsAdmin) {
         $names = @()
         foreach ($a in $s.Accounts) { if ($a.Kind -eq 'user') { $names += $a.Name } }
@@ -1378,19 +1759,32 @@ function Show-Status {
     }
     if (-not $s.IsAdmin) {
         Eol
-        Write-Wrapped 'Only this account''s notifications and File Explorer can change here. For everything, right-click Start, choose Terminal (Admin), and run this again.' Yellow
+        Write-Wrapped 'Only this account''s own settings can change here. For everything (Edge, websites, Acrobat, every account), right-click Start, choose Terminal (Admin), and run this again.' Yellow
     }
+}
+
+function Get-Heading([string]$Text) {
+    $pad = 40 - $Text.Length
+    if ($pad -lt 2) { $pad = 2 }
+    return (($script:G.H * 2) + ' ' + $Text + ' ' + ($script:G.H * $pad))
 }
 
 function Get-MainItems {
     $s = $script:Sys
-    $label = 'Make Adobe quiet'
+    $label = 'Make this PC quiet'
     if ($s.Applied) { $label = 'Apply these ticks' }
     $items = @(
         @{ Key = 'apply'; Label = $label; Hot = 'A'; Color = 'Green'; Hint = 'nothing changes until you choose this' }
-        @{ Sep = $true; Label = '' }
     )
+    $group = ''
     foreach ($d in $script:PartDefs) {
+        if ($d.Group -ne $group) {
+            $group = $d.Group
+            $head = $group
+            if ($group -eq 'Adobe' -and @($s.Adobe).Count -eq 0) { $head = 'Adobe, ready for when it is installed' }
+            if ($group -eq 'Both') { $items += @{ Sep = $true; Label = '' } }
+            else { $items += @{ Sep = $true; Label = (Get-Heading $head) } }
+        }
         $dis = ($d.Machine -and -not $s.IsAdmin)
         $hint = $d.Hint
         if ($dis) { $hint = 'needs an administrator' }
@@ -1405,7 +1799,36 @@ function Get-MainItems {
 
 function Show-Help {
     $lines = @(
-        'What it changes',
+        'What it changes in Windows',
+        '  No Windows tips, ads or "finish setting up" screens',
+        '    The switches in Settings for: tips and suggestions, the welcome screen after',
+        '    updates, "Let''s finish setting up your device", suggestions in Start and in',
+        '    Settings, fun facts on the lock screen, OneDrive and Microsoft 365 offers in',
+        '    File Explorer and Start, apps Windows installs to promote them, and personalised',
+        '    ads in apps.',
+        '  Fewer Windows notifications',
+        '    No pop-ups from Tips, Feedback Hub, Xbox, Game Bar or Microsoft News, no',
+        '    "Suggested" notifications, and no suggested actions after copying a date or a',
+        '    phone number. Windows Security only notifies when something needs action: it',
+        '    still protects the PC and still warns about threats.',
+        '  Simpler taskbar',
+        '    Hides the Widgets button (weather and news) and the Task View button. On Windows',
+        '    11 Home, if Widgets is still there after a restart: right-click the taskbar,',
+        '    Taskbar settings, Widgets off.',
+        '  Start menu search finds only what is on this PC',
+        '    Typing in Start finds apps, settings and files, not Bing web pages, and the',
+        '    search box has no daily pictures.',
+        '  Edge without the news feed, shopping and offers',
+        '    New tabs without news, no welcome tour, no "make Edge and Bing your default" or',
+        '    "open PDFs in Edge" prompts, no shopping coupons, Rewards or sidebar, and no',
+        '    Acrobat offer on PDFs. Edge will say "Managed by your organization": these',
+        '    settings are what it means, nothing else.',
+        '  Websites cannot send notifications',
+        '    Scam sites ask to "Allow notifications" and then show fake virus warnings. Edge',
+        '    and Chrome block all site notifications, even from sites allowed before; Firefox',
+        '    stops new requests. Chrome will also say "Managed by your organization".',
+        '',
+        'What it changes for Adobe',
         '  Creative Cloud stays closed at sign-in',
         '    The same switch as Task Manager > Startup apps: no tray icon and no pop-ups when',
         '    Windows starts. Photoshop, Lightroom Classic and the rest still start it in the',
@@ -1420,14 +1843,17 @@ function Show-Help {
         '    is installed.',
         '  Hide "Creative Cloud Files" in File Explorer',
         '    Only the entry in the left-hand list, after the next sign-in. The files stay.',
-        '  Keep it that way',
-        '    A task applies the ticks again, without a window, a minute after each sign-in,',
-        '    so Adobe apps installed later are covered too.',
+        '',
+        'Keep it that way',
+        '  A task applies the ticks again, without a window, a minute after each sign-in, so',
+        '  apps installed later, and Windows updates that switch things back on, are covered.',
         '',
         'What it leaves alone, on purpose',
+        '  Windows Update, Windows Security''s protection and warnings, OneDrive and the',
+        '  Microsoft Store.',
         '  Updates for Creative Cloud, Acrobat and Lightroom: they keep the apps safe.',
-        '  Sign-in and licensing (Adobe Desktop Service and friends): blocking them breaks',
-        '  the apps.',
+        '  Adobe''s sign-in and licensing (Adobe Desktop Service and friends): blocking them',
+        '  breaks the apps.',
         '  Adobe Genuine Service: Adobe recommends keeping it; it only checks the apps are',
         '  genuine.',
         '',
@@ -1436,7 +1862,8 @@ function Show-Help {
         '  untick what is not wanted.',
         '  Photoshop: look for Quiet Mode in its Preferences.',
         '',
-        'Run this again any time to change the ticks. "Undo everything" puts it all back.'
+        'Run this again any time to change the ticks. Unticking a part, or "Undo everything",',
+        'puts back what it changed, as it was before.'
     )
     Show-Pager 'What this changes, and what it leaves alone' $lines
 }
@@ -1504,7 +1931,7 @@ function Show-MainMenu {
             }
             $next = Invoke-AndShow $on
         } elseif ($key -eq 'undo') {
-            if (Confirm-Choice 'Undo everything OOBE-Adobe Quiet changed?' @('Creative Cloud starts with Windows again, Adobe notifications come back, the Acrobat and Reader policies are removed, and the sign-in check is deleted.')) {
+            if (Confirm-Choice 'Undo everything OOBE-Quiet changed?' @('Every setting it changed goes back to what it was before, and the sign-in check is deleted. Settings it did not change stay as they are.')) {
                 $next = Invoke-AndShow (Get-AllOff)
             }
         } elseif ($key -eq 'help') {
@@ -1548,9 +1975,9 @@ function Invoke-Recheck {
     try { Add-Content -LiteralPath $log -Value (@(($stamp + '  sign-in check v' + $script:QQ.Version)) + @($lines | ForEach-Object { '    ' + $_ })) -ErrorAction Stop } catch { }
 }
 
-function Start-AdobeQuiet {
+function Start-OobeQuiet {
     if ($PSVersionTable.PSVersion.Major -lt 5) {
-        Write-Host 'OOBE-Adobe Quiet needs Windows PowerShell 5.1 or later.' -ForegroundColor Red
+        Write-Host 'OOBE-Quiet needs Windows PowerShell 5.1 or later.' -ForegroundColor Red
         return
     }
     $ErrorActionPreference = 'Stop'
@@ -1574,7 +2001,7 @@ function Start-AdobeQuiet {
             Start-Frame 'boot'
             Show-Banner
             Eol
-            Seg '  Looking at this PC, its accounts and its Adobe apps...' Gray; Eol
+            Seg '  Looking at this PC, its accounts and its apps...' Gray; Eol
             Complete-Frame
         }
         $script:Sys = Get-QuietInfo $false
@@ -1589,7 +2016,7 @@ function Start-AdobeQuiet {
 
         if ($script:Opt.Unattended) {
             $script:UiPlain = $true
-            if (-not $script:Sys.IsAdmin) { Write-Host 'Not an administrator: only this account''s notifications and File Explorer can change.' -ForegroundColor Yellow }
+            if (-not $script:Sys.IsAdmin) { Write-Host 'Not an administrator: only this account''s own settings can change.' -ForegroundColor Yellow }
             $on = Get-TickedOn
             if ($script:Opt.Undo) { $on = Get-AllOff }
             $res = Invoke-Quiet $on $false
@@ -1601,7 +2028,7 @@ function Start-AdobeQuiet {
             return
         }
         if ($script:Opt.Undo) {
-            if (Confirm-Choice 'Undo everything OOBE-Adobe Quiet changed?' @('Creative Cloud starts with Windows again, Adobe notifications come back, the Acrobat and Reader policies are removed, and the sign-in check is deleted.')) {
+            if (Confirm-Choice 'Undo everything OOBE-Quiet changed?' @('Every setting it changed goes back to what it was before, and the sign-in check is deleted. Settings it did not change stay as they are.')) {
                 if ((Invoke-AndShow (Get-AllOff)) -eq 'quit') { return }
             }
             Reset-Frame
@@ -1614,7 +2041,7 @@ function Start-AdobeQuiet {
             Reset-Frame
             Clear-Host
             Write-Host ''
-            Write-Host '  OOBE-Adobe Quiet finished.' -ForegroundColor Cyan
+            Write-Host '  OOBE-Quiet finished.' -ForegroundColor Cyan
             Write-Host ''
         }
     }
@@ -1628,4 +2055,4 @@ $script:Opt = @{
     Ascii      = [bool]$Ascii
 }
 
-Start-AdobeQuiet
+Start-OobeQuiet

@@ -6,8 +6,8 @@ Windows 11 OOBE command prompt (**Shift+F10**). It runs on what ships with Windo
 
 There is also an [Adobe Lightroom / Creative Cloud installer](#adobe-lightroom--creative-cloud-adobeps1)
 that installs only what the Adobe apps you use need, and a
-[quiet Adobe script](#quiet-adobe-no-ads-offers-or-pop-ups-adobe-quietps1) that turns off
-Adobe's ads, offers and pop-ups.
+[quiet script](#quiet-no-ads-tips-or-pop-ups-in-windows-and-adobe-quietps1) that turns off
+the ads, tips and pop-ups in Windows, Edge and Adobe's apps.
 
 ```
   OOBE-O365   Microsoft 365 Apps / Office installer                         v1.0.0
@@ -240,10 +240,10 @@ Details:
   deletes itself after 30 days. If the install fails, it opens the Store page instead.
   To cancel it, run the tool again and choose *Cancel the queued Lightroom install*.
 
-## Quiet Adobe: no ads, offers or pop-ups (adobe-quiet.ps1)
+## Quiet: no ads, tips or pop-ups in Windows and Adobe (quiet.ps1)
 
-Turns off the things Adobe uses to sell more, and leaves the apps working. Best on the
-finished PC, after the Adobe apps are installed: right-click Start, choose
+Turns off the things Windows, Edge and Adobe use to sell more or to nudge, and leaves
+everything working. Best on the finished PC: right-click Start, choose
 *Terminal (Admin)*, then:
 
 ```
@@ -251,42 +251,64 @@ irm gjhayes.github.io/oobe-o365/quiet|iex
 ```
 
 It also works in Windows setup (Shift+F10, `powershell`). Each part is a tick box, and
-nothing changes until you choose *Make Adobe quiet*:
+nothing changes until you choose *Make this PC quiet*:
 
 | Part | What it does |
 | --- | --- |
-| Creative Cloud stays closed at sign-in | The same switch as Task Manager > Startup apps, for the Creative Cloud app and other Adobe startup entries. No tray icon or pop-ups when Windows starts. Adobe apps still start it in the background when they need it (that is how the subscription is checked). |
-| No Adobe pop-up notifications | Turns off Windows notifications for Adobe's apps (Creative Cloud, Acrobat, Lightroom, Adobe's notification client), as Settings > System > Notifications would. |
-| Acrobat and Reader without the sales pitch | Sets Adobe's own administrator policies (`HKLM\SOFTWARE\Policies\Adobe\...\FeatureLockDown`): no upgrade or free-trial offers, in-app messages, welcome tour, What's New, "make Acrobat your PDF app" pop-up, AI Assistant or automatic Adobe Express installs. They apply even if Acrobat or Reader is installed later. |
-| Hide "Creative Cloud Files" in File Explorer | Removes only the entry in the left-hand list. The files stay. |
-| Keep it that way | A scheduled task, *OOBE-Adobe Quiet*, runs a minute after each sign-in as SYSTEM, with no window, and applies the ticks again. It covers Adobe apps installed later. |
+| **Windows** | |
+| No Windows tips, ads or "finish setting up" screens (`Tips`) | The switches in Settings for tips and suggestions, the welcome screen after updates, "Let's finish setting up your device", suggestions in Start and Settings, fun facts on the lock screen, OneDrive and Microsoft 365 offers in File Explorer and Start, apps Windows installs to promote them, and personalised ads. |
+| Fewer Windows notifications (`Alerts`) | Notifications off for Tips, Feedback Hub, Xbox, Game Bar, Microsoft News and Windows' "Suggested" notifications; no suggested actions after copying a date or phone number. Windows Security only notifies when something needs action (the `DisableEnhancedNotifications` policy); it still protects and warns. |
+| Simpler taskbar (`Taskbar`) | Hides the Widgets button (the `AllowNewsAndInterests` policy, and news and interests on Windows 10) and the Task View button. |
+| Start menu search finds only what is on this PC (`Search`) | No Bing web results (the `DisableSearchBoxSuggestions` policy) and no search highlights. |
+| Edge without the news feed, shopping and offers (`Edge`) | Edge policies: no news on new tabs, welcome tour, feature tips, full-page offers, "make Edge and Bing your default" or "open PDFs in Edge" prompts, shopping coupons, Rewards, sidebar or Acrobat offer on PDFs. |
+| Websites cannot send notifications (`Sites`) | Scam sites ask to "Allow notifications" and then show fake virus warnings. Edge and Chrome block all site notifications (`DefaultNotificationsSetting` = 2), even from sites allowed before; Firefox blocks new requests. |
+| **Adobe** | |
+| Creative Cloud stays closed at sign-in (`AdobeStartup`) | The same switch as Task Manager > Startup apps, for the Creative Cloud app and other Adobe startup entries. No tray icon or pop-ups when Windows starts. Adobe apps still start it in the background when they need it (that is how the subscription is checked). |
+| No Adobe pop-up notifications (`AdobeAlerts`) | Turns off Windows notifications for Adobe's apps (Creative Cloud, Acrobat, Lightroom, Adobe's notification client), as Settings > System > Notifications would. |
+| Acrobat and Reader without the sales pitch (`Acrobat`) | Sets Adobe's own administrator policies (`HKLM\SOFTWARE\Policies\Adobe\...\FeatureLockDown`): no upgrade or free-trial offers, in-app messages, welcome tour, What's New, "make Acrobat your PDF app" pop-up, AI Assistant or automatic Adobe Express installs. They apply even if Acrobat or Reader is installed later. |
+| Hide "Creative Cloud Files" in File Explorer (`AdobeFiles`) | Removes only the entry in the left-hand list. The files stay. |
+| **Keep it that way** (`Recheck`) | A scheduled task, *OOBE-Quiet*, runs a minute after each sign-in as SYSTEM, with no window, and applies the ticks again. It covers apps installed later and Windows updates that switch things back on. |
 
 As an administrator, it covers every account on the PC and the default profile, so
-accounts made later get it too. Without admin rights, it only changes that account's
-notifications and File Explorer.
+accounts made later get it too. Without admin rights, it only changes that account's own
+settings (not Edge, websites, Acrobat or the sign-in task).
 
-Left alone on purpose: updates, Adobe's sign-in and licensing services (blocking them
-breaks the apps), and Adobe Genuine Service (Adobe recommends keeping it). A few switches
-only exist inside the apps; **H** in the menu lists them.
+Things to know:
+
+* Edge and Chrome show *Managed by your organization* once their policies are set. That
+  is these settings, nothing else.
+* Microsoft documents the Widgets policy for Pro, Enterprise and Education. On Windows 11
+  Home, if the Widgets button is still there after a restart, turn it off in
+  *Taskbar settings* (Windows may not let a script change that switch).
+* Explorer, Start and the taskbar pick up the changes after a restart or sign-out; Edge
+  after it is closed and opened again.
+
+Left alone on purpose: Windows Update, Windows Security's protection and warnings,
+OneDrive, the Microsoft Store, Adobe's updates, Adobe's sign-in and licensing services
+(blocking them breaks the apps), and Adobe Genuine Service (Adobe recommends keeping it).
+A few switches only exist inside the apps; **H** in the menu lists them.
 
 Run it again to change the ticks; unticking a part puts it back. *Undo everything* (or
-`-Undo`) restores everything it changed, removes the task, and leaves any setting it
-didn't make alone. It records what it changed under `HKLM\Software\OOBE-Adobe\Quiet`
-and each account's `HKCU\Software\OOBE-Adobe\Quiet`. The task's copy of the script
-and its log are in `C:\Program Files\OOBE-Adobe`.
+`-Undo`) puts every value it changed back to what it was before, removes the task, and
+leaves settings it didn't change alone. It records what it changed (and the old values)
+under `HKLM\Software\OOBE-Quiet` and each account's `HKCU\Software\OOBE-Quiet`. The
+task's copy of the script and its log are in `C:\Program Files\OOBE-Quiet`. Version 1
+(*OOBE-Adobe Quiet*, Adobe only) is taken over: its notes, its task and its folder are
+moved or removed the first time this runs.
 
-Parameters: `-Skip Startup,Notifications,Acrobat,Explorer,Recheck`, `-Undo`,
-`-Unattended`, `-Ascii`. For example:
+Parameters: `-Skip` with part names from the table or a whole group (`Windows`, `Adobe`),
+`-Undo`, `-Unattended`, `-Ascii`. For example:
 
 ```powershell
 & ([scriptblock]::Create((irm gjhayes.github.io/oobe-o365/quiet))) -Unattended
+& ([scriptblock]::Create((irm gjhayes.github.io/oobe-o365/quiet))) -Skip Adobe,Sites -Unattended
 & ([scriptblock]::Create((irm gjhayes.github.io/oobe-o365/quiet))) -Undo -Unattended
 ```
 
 ## How the short link works
 
 `gjhayes.github.io/oobe-o365` (and `/adobe` and `/quiet`) is a GitHub Pages site that
-`.github/workflows/pages.yml` rebuilds from `o365.ps1`, `adobe.ps1` and `adobe-quiet.ps1`
+`.github/workflows/pages.yml` rebuilds from `o365.ps1`, `adobe.ps1` and `quiet.ps1`
 on every push to `main` (`tools/build-site.sh`). Each `index.html` is the script with a few lines of HTML
 on top. Every HTML line starts with `#`, so PowerShell skips them as comments. A browser
 shows the start command and hides the script. Pages can take a few minutes to serve a

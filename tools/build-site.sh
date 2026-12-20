@@ -2,7 +2,7 @@
 # Builds the GitHub Pages site so these short URLs serve the scripts to "irm ... | iex":
 #   https://<owner>.github.io/<repo>         -> o365.ps1
 #   https://<owner>.github.io/<repo>/adobe   -> adobe.ps1
-#   https://<owner>.github.io/<repo>/quiet   -> adobe-quiet.ps1
+#   https://<owner>.github.io/<repo>/quiet   -> quiet.ps1
 #
 # Each index.html is a PowerShell/HTML polyglot: every header line starts with "#", so
 # PowerShell reads them as comments and runs the script that follows. A browser
@@ -44,23 +44,23 @@ page "$out/index.html" 'OOBE-O365' \
   'Interactive Microsoft 365 Apps / Office installer for the Windows 11 out-of-box experience.' \
   "$short" "$oobe_how" \
   'Pick your options in the menu, then choose <b>Start installation</b>. Nothing is downloaded or installed until you do.' \
-  "Adobe Lightroom / Creative Cloud: <a href=\"adobe/\">${short}/adobe</a>. " \
+  "Adobe Lightroom / Creative Cloud: <a href=\"adobe/\">${short}/adobe</a>. Turn off the ads, tips and pop-ups in Windows and Adobe&#39;s apps: <a href=\"quiet/\">${short}/quiet</a>. " \
   o365.ps1
 
 page "$out/adobe/index.html" 'OOBE-Adobe' \
   'Installs Adobe Lightroom or the Creative Cloud app, only as much as the apps you use need. Works in Windows setup (OOBE) and later.' \
   "$short/adobe" "$oobe_how" \
   'Tick the Adobe apps that get used. Lightroom on its own comes from the Microsoft Store without the Creative Cloud app; anything else installs just the Creative Cloud app, and you add the apps after signing in to it. Nothing is downloaded until you choose the start option.' \
-  "Microsoft 365 Apps / Office: <a href=\"../\">${short}</a>. Turn off Adobe's ads and pop-ups afterwards: <a href=\"../quiet/\">${short}/quiet</a>. " \
+  "Microsoft 365 Apps / Office: <a href=\"../\">${short}</a>. Turn off the ads and pop-ups in Windows and Adobe's apps afterwards: <a href=\"../quiet/\">${short}/quiet</a>. " \
   adobe.ps1
 
-page "$out/quiet/index.html" 'OOBE-Adobe Quiet' \
-  'Turns off Adobe&#39;s ads, offers and pop-ups (Creative Cloud at startup, Windows notifications, Acrobat and Reader sales prompts) and leaves updates and licensing alone.' \
+page "$out/quiet/index.html" 'OOBE-Quiet' \
+  'Turns off the ads, tips and pop-ups in Windows and Adobe&#39;s apps: Windows tips and &quot;finish setting up&quot; screens, nagging notifications, Widgets, web results in Start search, Edge&#39;s news feed and shopping, website notification spam, Creative Cloud at startup and Acrobat&#39;s sales prompts. Updates and security are left alone.' \
   "$short/quiet" \
-  'Best on the finished PC, after the Adobe apps are installed: right-click <b>Start</b>, choose <b>Terminal (Admin)</b>, then type:' \
-  'Untick anything you want to keep, then choose <b>Make Adobe quiet</b>. It covers every account on the PC. Run it again to change the ticks or to undo everything. It also works in Windows setup (Shift+F10, then <b>powershell</b>).' \
-  "Adobe Lightroom / Creative Cloud installer: <a href=\"../adobe/\">${short}/adobe</a>. " \
-  adobe-quiet.ps1
+  'Best on the finished PC: right-click <b>Start</b>, choose <b>Terminal (Admin)</b>, then type:' \
+  'Untick anything you want to keep, then choose <b>Make this PC quiet</b>. It covers every account on the PC and accounts made later. Run it again to change the ticks or to undo everything. It also works in Windows setup (Shift+F10, then <b>powershell</b>).' \
+  "Microsoft 365 Apps / Office: <a href=\"../\">${short}</a>. Adobe Lightroom / Creative Cloud installer: <a href=\"../adobe/\">${short}/adobe</a>. " \
+  quiet.ps1
 
-cp o365.ps1 o365.cmd adobe.ps1 adobe.cmd adobe-quiet.ps1 "$out/"
+cp o365.ps1 o365.cmd adobe.ps1 adobe.cmd quiet.ps1 "$out/"
 echo "Built $out/index.html, $out/adobe/index.html and $out/quiet/index.html for https://${short}"
