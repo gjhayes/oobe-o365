@@ -4,6 +4,9 @@ An interactive Microsoft 365 Apps / Office installer that you start from the
 Windows 11 OOBE command prompt (**Shift+F10**). It runs on what ships with Windows
 (Windows PowerShell 5.1, .NET and Task Scheduler), so there is nothing to install first.
 
+There is also an [Adobe Lightroom / Creative Cloud installer](#adobe-lightroom--creative-cloud-adobeps1)
+that installs only what the Adobe apps you use need.
+
 ```
   OOBE-O365   Microsoft 365 Apps / Office installer                         v1.0.0
   ────────────────────────────────────────────────────────────────────────────────
@@ -190,12 +193,55 @@ Everything is in `C:\ProgramData\OOBE-O365`:
 Whatever the error, the full logs are in `C:\ProgramData\OOBE-O365\Logs`, and **View the
 latest setup log** on the result screen shows them in place.
 
+## Adobe Lightroom / Creative Cloud (adobe.ps1)
+
+Same idea for Adobe. Shift+F10, type `powershell`, press Enter, then:
+
+```
+irm gjhayes.github.io/oobe-o365/adobe|iex
+```
+
+Adobe apps come from the Adobe account, so nothing can install Lightroom or Photoshop
+before someone signs in with that Adobe ID. The tool asks which Adobe apps get used
+and takes the lightest route:
+
+| Apps ticked | What it installs |
+| --- | --- |
+| Lightroom only | Lightroom from the **Microsoft Store**, with no Creative Cloud app. It works with any plan that includes Lightroom. Store apps install per Windows user, so in Windows setup (OOBE) it is **queued**: about a minute after the first sign-in, a window opens and installs it. |
+| Lightroom Classic, Photoshop or anything else | Only the **Creative Cloud app**, straight away. After signing in to Windows, open Creative Cloud, sign in with the Adobe ID and install just the apps you use. |
+
+Don't know the plan? On a phone, sign in at `account.adobe.com/plans`. **H** on the
+main menu explains what each plan includes and the difference between Lightroom and
+Lightroom Classic. If you still don't know, choose *Install with: Creative Cloud app*:
+once signed in, it lists exactly the apps the plan includes.
+
+Parameters: `-App Lightroom,LightroomClassic,Photoshop,Other`, `-Method Auto|CreativeCloud`,
+`-Unattended`, `-Ascii`, `-WorkDir`. For example:
+
+```powershell
+& ([scriptblock]::Create((irm gjhayes.github.io/oobe-o365/adobe))) -App Lightroom -Unattended
+```
+
+From a USB stick, copy `adobe.cmd` and `adobe.ps1` and type `D:\adobe`.
+
+Details:
+
+* The Creative Cloud installer comes from Adobe's own download link and is checked for
+  Adobe's code signature before it runs. It runs with `--mode=stub` (the switch the
+  winget package uses). If that doesn't install it, the result screen offers
+  *Run Adobe's installer with its own window*.
+* The Lightroom queue is a scheduled task, *OOBE-Adobe Lightroom*. It runs
+  `C:\ProgramData\OOBE-Adobe\lightroom-at-signin.ps1` for the first real user (not the
+  setup account), uses `winget` with the Store's Lightroom (ID `9PNLG4ZG0XGJ`), and
+  deletes itself after 30 days. If the install fails, it opens the Store page instead.
+  To cancel it, run the tool again and choose *Cancel the queued Lightroom install*.
+
 ## How the short link works
 
-`gjhayes.github.io/oobe-o365` is a GitHub Pages site that
-`.github/workflows/pages.yml` rebuilds from `o365.ps1` on every push to `main`
-(`tools/build-site.sh`). Its `index.html` is the script with a few lines of HTML on
-top. Every HTML line starts with `#`, so PowerShell skips them as comments. A browser
+`gjhayes.github.io/oobe-o365` (and `/adobe`) is a GitHub Pages site that
+`.github/workflows/pages.yml` rebuilds from `o365.ps1` and `adobe.ps1` on every push to
+`main` (`tools/build-site.sh`). Each `index.html` is the script with a few lines of HTML
+on top. Every HTML line starts with `#`, so PowerShell skips them as comments. A browser
 shows the start command and hides the script. Pages can take a few minutes to serve a
 new version after a push.
 

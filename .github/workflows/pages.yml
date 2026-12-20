@@ -1,5 +1,6 @@
 # Publishes the short URL https://<owner>.github.io/<repo> (GitHub Pages),
-# so the OOBE command (typed in PowerShell) is:  irm gjhayes.github.io/oobe-o365|iex
+# so the OOBE commands (typed in PowerShell) are:  irm gjhayes.github.io/oobe-o365|iex
+#                                       and   irm gjhayes.github.io/oobe-o365/adobe|iex
 name: Publish short URL
 
 on:
