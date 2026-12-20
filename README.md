@@ -210,7 +210,9 @@ and takes the lightest route:
 | Lightroom only | Lightroom from the **Microsoft Store**, with no Creative Cloud app. It works with any plan that includes Lightroom. Store apps install per Windows user, so in Windows setup (OOBE) it is **queued**: about a minute after the first sign-in, a window opens and installs it. |
 | Lightroom Classic, Photoshop or anything else | Only the **Creative Cloud app**, straight away. After signing in to Windows, open Creative Cloud, sign in with the Adobe ID and install just the apps you use. |
 
-Don't know the plan? On a phone, sign in at `account.adobe.com/plans`. **H** on the
+Every current Adobe plan with Lightroom (the Lightroom plan since January 2025, the
+Photography plan, Creative Cloud Pro) includes both Lightroom and Lightroom Classic, so
+the question is which one gets used. Don't know? On a phone, sign in at `account.adobe.com/plans`. **H** on the
 main menu explains what each plan includes and the difference between Lightroom and
 Lightroom Classic. If you still don't know, choose *Install with: Creative Cloud app*:
 once signed in, it lists exactly the apps the plan includes.
