@@ -5,7 +5,9 @@ Windows 11 OOBE command prompt (**Shift+F10**). It runs on what ships with Windo
 (Windows PowerShell 5.1, .NET and Task Scheduler), so there is nothing to install first.
 
 There is also an [Adobe Lightroom / Creative Cloud installer](#adobe-lightroom--creative-cloud-adobeps1)
-that installs only what the Adobe apps you use need.
+that installs only what the Adobe apps you use need, and a
+[quiet Adobe script](#quiet-adobe-no-ads-offers-or-pop-ups-adobe-quietps1) that turns off
+Adobe's ads, offers and pop-ups.
 
 ```
   OOBE-O365   Microsoft 365 Apps / Office installer                         v1.0.0
@@ -238,11 +240,54 @@ Details:
   deletes itself after 30 days. If the install fails, it opens the Store page instead.
   To cancel it, run the tool again and choose *Cancel the queued Lightroom install*.
 
+## Quiet Adobe: no ads, offers or pop-ups (adobe-quiet.ps1)
+
+Turns off the things Adobe uses to sell more, and leaves the apps working. Best on the
+finished PC, after the Adobe apps are installed: right-click Start, choose
+*Terminal (Admin)*, then:
+
+```
+irm gjhayes.github.io/oobe-o365/quiet|iex
+```
+
+It also works in Windows setup (Shift+F10, `powershell`). Each part is a tick box, and
+nothing changes until you choose *Make Adobe quiet*:
+
+| Part | What it does |
+| --- | --- |
+| Creative Cloud stays closed at sign-in | The same switch as Task Manager > Startup apps, for the Creative Cloud app and other Adobe startup entries. No tray icon or pop-ups when Windows starts. Adobe apps still start it in the background when they need it (that is how the subscription is checked). |
+| No Adobe pop-up notifications | Turns off Windows notifications for Adobe's apps (Creative Cloud, Acrobat, Lightroom, Adobe's notification client), as Settings > System > Notifications would. |
+| Acrobat and Reader without the sales pitch | Sets Adobe's own administrator policies (`HKLM\SOFTWARE\Policies\Adobe\...\FeatureLockDown`): no upgrade or free-trial offers, in-app messages, welcome tour, What's New, "make Acrobat your PDF app" pop-up, AI Assistant or automatic Adobe Express installs. They apply even if Acrobat or Reader is installed later. |
+| Hide "Creative Cloud Files" in File Explorer | Removes only the entry in the left-hand list. The files stay. |
+| Keep it that way | A scheduled task, *OOBE-Adobe Quiet*, runs a minute after each sign-in as SYSTEM, with no window, and applies the ticks again. It covers Adobe apps installed later. |
+
+As an administrator, it covers every account on the PC and the default profile, so
+accounts made later get it too. Without admin rights, it only changes that account's
+notifications and File Explorer.
+
+Left alone on purpose: updates, Adobe's sign-in and licensing services (blocking them
+breaks the apps), and Adobe Genuine Service (Adobe recommends keeping it). A few switches
+only exist inside the apps; **H** in the menu lists them.
+
+Run it again to change the ticks; unticking a part puts it back. *Undo everything* (or
+`-Undo`) restores everything it changed, removes the task, and leaves any setting it
+didn't make alone. It records what it changed under `HKLM\Software\OOBE-Adobe\Quiet`
+and each account's `HKCU\Software\OOBE-Adobe\Quiet`. The task's copy of the script
+and its log are in `C:\Program Files\OOBE-Adobe`.
+
+Parameters: `-Skip Startup,Notifications,Acrobat,Explorer,Recheck`, `-Undo`,
+`-Unattended`, `-Ascii`. For example:
+
+```powershell
+& ([scriptblock]::Create((irm gjhayes.github.io/oobe-o365/quiet))) -Unattended
+& ([scriptblock]::Create((irm gjhayes.github.io/oobe-o365/quiet))) -Undo -Unattended
+```
+
 ## How the short link works
 
-`gjhayes.github.io/oobe-o365` (and `/adobe`) is a GitHub Pages site that
-`.github/workflows/pages.yml` rebuilds from `o365.ps1` and `adobe.ps1` on every push to
-`main` (`tools/build-site.sh`). Each `index.html` is the script with a few lines of HTML
+`gjhayes.github.io/oobe-o365` (and `/adobe` and `/quiet`) is a GitHub Pages site that
+`.github/workflows/pages.yml` rebuilds from `o365.ps1`, `adobe.ps1` and `adobe-quiet.ps1`
+on every push to `main` (`tools/build-site.sh`). Each `index.html` is the script with a few lines of HTML
 on top. Every HTML line starts with `#`, so PowerShell skips them as comments. A browser
 shows the start command and hides the script. Pages can take a few minutes to serve a
 new version after a push.

@@ -42,7 +42,7 @@ try { Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process -Force -ErrorAc
 # ============================================================================
 
 $script:AA = @{
-    Version    = '1.0.0'
+    Version    = '1.0.1'
     # Adobe's own download link for the Creative Cloud desktop app installer (ACCC_Set-Up.exe).
     CcUrl      = 'https://prod-rel-ffc-ccm.oobesaas.adobe.com/adobe-ffc-external/core/v1/wam/download?sapCode=KCCC&wamFeature=nuj-live'
     CcArgs     = '--mode=stub'
@@ -52,6 +52,8 @@ $script:AA = @{
     StoreProbe = 'https://storeedgefd.dsx.mp.microsoft.com/v9.0/packageManifests/9PNLG4ZG0XGJ'
     TaskName   = 'OOBE-Adobe Lightroom'
     PlansUrl   = 'account.adobe.com/plans'
+    # Turns off Adobe's ads and pop-ups once the apps are installed (adobe-quiet.ps1).
+    QuietCmd   = 'irm gjhayes.github.io/oobe-o365/quiet|iex'
 }
 
 $script:AppDefs = @(
@@ -1329,6 +1331,7 @@ function Show-ResultBlock($R) {
     if (-not $R.Ok) { Write-Wrapped $R.Headline Yellow; Eol }
     foreach ($i in $R.Info) { Seg ('  ' + $i.L.PadRight(12)) DarkGray; Seg ([string]$i.V) Gray; Eol }
     if ($R.Next) { Eol; Write-Wrapped $R.Next Cyan }
+    if ($R.Ok) { Eol; Write-Wrapped ('Later, to turn off Adobe''s ads and pop-ups: ' + $script:AA.QuietCmd) DarkGray }
 }
 
 # Returns 'menu' or 'quit'.
@@ -1338,6 +1341,7 @@ function Show-Result($R) {
         if ($R.Ok) { Write-Host ('SUCCESS: ' + $R.Headline) -ForegroundColor Green } else { Write-Host ('NOT DONE: ' + $R.Headline) -ForegroundColor Red }
         foreach ($i in $R.Info) { Write-Host ('  {0,-12} {1}' -f $i.L, $i.V) }
         if ($R.Next) { Write-Host $R.Next -ForegroundColor Cyan }
+        if ($R.Ok) { Write-Host ('Later, to turn off Adobe''s ads and pop-ups: ' + $script:AA.QuietCmd) }
         return 'quit'
     }
     $rs = $R
